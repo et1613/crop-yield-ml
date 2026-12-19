@@ -1,11 +1,105 @@
 # 🌾 Tarımsal Ürün Verimi Tahmini (Crop Yield Prediction)
 
-Ülke, ürün, yıl, yağış, sıcaklık ve pestisit kullanımından hektar başına ürün verimini (t/ha) tahmin eden makine öğrenmesi projesi ve Streamlit web uygulaması.
+Bu proje, ülke, ürün, yıl, yağış, sıcaklık ve pestisit bilgisinden hektar başına ürün verimini (t/ha) tahmin eder. Beş makine öğrenmesi modeli karşılaştırıldı ve sonuçlar bir Streamlit web uygulamasıyla sunuldu. Türkiye verisine odaklanılıyor.
 
-**Veri seti:** [Crop Yield Prediction Dataset — Kaggle](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset)
+**Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset)
+**Rapor:** [reports/rapor.md](reports/rapor.md)
 
-> Bu README proje ilerledikçe tamamlanacak (kurulum, eğitim, uygulama, sonuçlar).
+![Uygulama](reports/figures/app_tahmin.png)
+
+## Sonuçlar (kısa)
+
+Modeller 1990–2009 verisiyle eğitildi ve 2010–2013 yıllarında test edildi (zamansal ayrım). Hiperparametreler `TimeSeriesSplit(5)` çapraz doğrulamasıyla seçildi.
+
+| Model | R² | MAE (t/ha) | RMSE (t/ha) | En iyi hiperparametreler |
+|---|---|---|---|---|
+| **KNN** ⭐ | **0,939** | **1,030** | **2,162** | k = 2, Manhattan, mesafe ağırlıklı |
+| Random Forest | 0,929 | 1,184 | 2,335 | 350 ağaç, max_features = 1,0 |
+| Karar Ağacı | 0,913 | 1,303 | 2,585 | max_depth = 20 |
+| Polinom + Ridge | 0,765 | 2,551 | 4,235 | derece 2, α = 0,01 |
+| Lineer Regresyon | 0,762 | 2,554 | 4,267 | — |
+
+**Öne çıkan bulgular:**
+- **Rastgele ayrım skorları olduğundan iyi gösteriyor.** Rastgele ayrımla KNN'in R² değeri 0,975 çıkıyor; zamansal ayrımda bu değer 0,939.
+- **KNN iklim girişlerine neredeyse duyarsız.** Bu yüzden iklim senaryosu sayfası Random Forest (dosyası yoksa Karar Ağacı) ile çalışıyor.
+- Ayrıntılar için [rapora](reports/rapor.md) bakın.
+
+## Kurulum
+
+Proje Python 3.15 ile geliştirildi ve test edildi; sürümler `requirements.txt` içinde sabitlendi.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+macOS/Linux'ta ortamı etkinleştirme komutu: `source .venv/bin/activate`.
 
 ## Veriyi indirme
-1. Kaggle sayfasından ZIP'i indirin (Kaggle hesabı gerekir).
+
+Ham veri boyutu ve lisansı nedeniyle repoda yok.
+
+1. [Kaggle sayfasından](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset) ZIP'i indirin (Kaggle hesabı gerekir).
 2. İçeriği `data/raw/` klasörüne açın. `data/raw/yield_df.csv` dosyası bulunmalı.
+
+## Kullanım
+
+```powershell
+python -m src.train                # 5 modeli eğitir ve optimize eder (~5 dk); models/ ve reports/metrics.json'u yazar
+python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
+streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
+pytest                             # 46 test
+```
+
+> **Not:** `models/random_forest.joblib` dosyası yaklaşık 92 MB olduğu için repoya eklenmedi (GitHub dosya sınırı). Uygulama bu dosya olmadan da çalışır; diğer 4 model ve en iyi model (KNN) repoda var. Random Forest'ı da kullanmak için bir kez `python -m src.train` çalıştırın.
+
+Notebook'lar (`notebooks/01_eda.ipynb`, `notebooks/02_modelleme.ipynb`) çıktılarıyla birlikte kayıtlı. Yeniden çalıştırmak için (Random Forest grafikleri için önce `python -m src.train`):
+
+```powershell
+jupyter nbconvert --to notebook --execute --inplace notebooks/02_modelleme.ipynb
+```
+
+## Web uygulaması
+
+| Sayfa | İçerik |
+|---|---|
+| Tahmin | Ülke, ürün ve koşulları girip model seçerek verim tahmini; eğitim aralığı dışındaki girişlerde uyarı |
+| İklim Senaryosu | Sıcaklık −3 / +5 °C değişince verim eğrisi |
+| Model Karşılaştırma | Metrikler, en iyi parametreler, rastgele ve zamansal ayrım, ürün bazında hata, grafikler |
+| Veri Keşfi | Ülke trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri |
+
+## Yöntem özeti
+
+- **Ön işleme:**
+  - Birebir kopyalar silindi ve tekrar eden *(ülke, ürün, yıl)* satırları tek satıra indirildi (28.242 → 13.130 satır).
+  - Pestisit ve yağışa `log1p` uygulandı, ardından `StandardScaler`.
+  - `Area`, `Item` ve iklim kümesi one-hot kodlandı.
+  - Hedef log ölçekte eğitildi (`TransformedTargetRegressor`).
+- **İklim kümesi:** Ülkeler ortalama yağış ve sıcaklığa göre K-means (k = 4) ile kümelendi.
+- **Modeller:** Lineer, Polinom + Ridge, KNN, Karar Ağacı, Random Forest. Hepsi aynı `Pipeline` içinde, böylece veri sızıntısı olmuyor.
+- **Optimizasyon:** `GridSearchCV`; Random Forest için `RandomizedSearchCV` (30 deneme). Skor RMSE.
+
+## Klasör yapısı
+
+```
+crop-yield-ml/
+├── app/                 # Streamlit uygulaması (Tahmin.py + pages/)
+├── data/raw/            # Kaggle verisi (repoda yok)
+├── docs/                # tasarım dokümanı ve uygulama planı
+├── models/              # eğitilmiş modeller (.joblib)
+├── notebooks/           # 01_eda, 02_modelleme
+├── reports/             # rapor.md, metrics.json, figures/
+├── src/                 # config, data, features, train, evaluate
+├── tests/               # pytest testleri
+├── CALISMA_NOTLARI.md   # sınav çalışma notları
+└── requirements.txt
+```
+
+## Kısıtlar
+
+- Yağış ülke başına sabit.
+- Pestisit ülke toplamı, ürüne özel değil.
+- Veri 2013'te bitiyor.
+- Ağaç ve KNN modelleri eğitim aralığı dışına ekstrapolasyon yapamıyor.
+- Model ilişkileri korelasyonel; nedensel bir iklim modeli değil.

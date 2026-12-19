@@ -68,6 +68,56 @@ def test_missing_artifacts_message(tmp_path):
     assert load_artifacts(tmp_path, tmp_path / "metrics.json") is None
 
 
+def test_load_artifacts_skips_missing_optional_model(tmp_path):
+    import json
+
+    import joblib
+
+    from src.train import MODEL_NAMES
+
+    for name in MODEL_NAMES:
+        if name != "random_forest":  # repoya girmeyen büyük model
+            joblib.dump(ConstModel(1.0), tmp_path / f"{name}.joblib")
+    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "knn"}), encoding="utf-8")
+    models, report = load_artifacts(tmp_path, tmp_path / "metrics.json")
+    assert "random_forest" not in models
+    assert "knn" in models and report["best_model"] == "knn"
+
+
+def test_load_artifacts_requires_best_model(tmp_path):
+    import json
+
+    import joblib
+
+    joblib.dump(ConstModel(1.0), tmp_path / "linear.joblib")
+    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "knn"}), encoding="utf-8")
+    assert load_artifacts(tmp_path, tmp_path / "metrics.json") is None
+
+
+def test_load_artifacts_falls_back_to_best_model_file(tmp_path, toy_df):
+    import json
+
+    import joblib
+
+    # En iyi model random_forest ama dosyası repoda yok; best_model.joblib var
+    joblib.dump(ConstModel(3.0), tmp_path / "best_model.joblib")
+    joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
+    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "random_forest"}), encoding="utf-8")
+    models, _ = load_artifacts(tmp_path, tmp_path / "metrics.json")
+    assert set(models) == {"random_forest", "knn"}
+    inputs = default_inputs(clean(toy_df), "Turkey", "Wheat")
+    assert predict_yield(models["random_forest"], inputs) == 3.0
+
+
+def test_scenario_model_prefers_climate_sensitive():
+    from app.utils import scenario_model_name
+
+    all_models = {n: object() for n in ["linear", "poly_ridge", "knn", "tree", "random_forest"]}
+    assert scenario_model_name(all_models) == "random_forest"
+    without_rf = {n: m for n, m in all_models.items() if n != "random_forest"}
+    assert scenario_model_name(without_rf) == "tree"
+
+
 def test_scenario_curve_shape(toy_df):
     inputs = default_inputs(clean(toy_df), "Turkey", "Wheat")
     deltas = np.arange(-1, 3.25, 0.25)

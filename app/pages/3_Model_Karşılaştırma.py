@@ -28,7 +28,7 @@ show = table[["Model", "Sürüm", "r2", "mae", "rmse", "fit_seconds"]].rename(
     columns={"r2": "R²", "mae": "MAE (t/ha)", "rmse": "RMSE (t/ha)", "fit_seconds": "Eğitim (sn)"})
 st.subheader("Test seti metrikleri")
 st.dataframe(show.style.format({"R²": "{:.3f}", "MAE (t/ha)": "{:.3f}", "RMSE (t/ha)": "{:.3f}",
-                                "Eğitim (sn)": "{:.1f}"}), hide_index=True, use_container_width=True)
+                                "Eğitim (sn)": "{:.1f}"}), hide_index=True, width="stretch")
 st.bar_chart(table.pivot(index="Model", columns="Sürüm", values="rmse"), horizontal=True,
              y_label="RMSE (t/ha)", height=300)
 
@@ -41,12 +41,12 @@ if report["split_comparison"]:
     split = pd.DataFrame(report["split_comparison"])
     split["Model"] = split["model"].map(MODEL_LABELS)
     st.dataframe(split.pivot(index="Model", columns="split", values=["r2", "rmse"]).round(3),
-                 use_container_width=True)
+                 width="stretch")
     st.caption("Rastgele ayrımda aynı ülke-ürünün komşu yılları hem eğitimde hem testte olduğu için skorlar "
                "olduğundan iyi görünür (ezber). Zamansal ayrım 'geleceği tahmin' senaryosunu dürüstçe ölçer.")
 
 st.subheader(f"Ürün bazında hata ({MODEL_LABELS[report['best_model']]})")
-st.dataframe(pd.DataFrame(report["per_item"]).round(3), hide_index=True, use_container_width=True)
+st.dataframe(pd.DataFrame(report["per_item"]).round(3), hide_index=True, width="stretch")
 
 figures = sorted(FIGURES_DIR.glob("*.png")) if FIGURES_DIR.exists() else []
 wanted = ["model_comparison", "pred_vs_actual", "residuals", "feature_importance", "val_knn_k", "val_tree_depth"]

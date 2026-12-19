@@ -61,6 +61,14 @@ def test_cluster_ablation_two_rows(trained):
     assert list(table["use_cluster"]) == [True, False]
 
 
+def test_plots_write_png(trained, tmp_path):
+    from src.evaluate import plot_feature_importance, plot_shallow_tree
+
+    _, train, _, results = trained
+    assert plot_feature_importance(results["random_forest"]["tuned"], tmp_path / "fi.png").exists()
+    assert plot_shallow_tree(train, tmp_path / "tree.png", n_clusters=2).exists()
+
+
 def test_write_report_schema(trained, tmp_path):
     df, train, test, results = trained
     path = tmp_path / "metrics.json"

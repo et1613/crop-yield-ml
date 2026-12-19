@@ -1,0 +1,269 @@
+{
+  "best_model": "knn",
+  "test_years": [
+    2010,
+    2013
+  ],
+  "models": [
+    {
+      "model": "knn",
+      "variant": "tuned",
+      "r2": 0.9387854951768781,
+      "mae": 1.0304551213541109,
+      "rmse": 2.162488339654795,
+      "fit_seconds": 0.10532021522521973,
+      "best_params": {
+        "n_neighbors": 2,
+        "p": 1,
+        "weights": "distance"
+      },
+      "cv_rmse": 1.6975958427692028
+    },
+    {
+      "model": "knn",
+      "variant": "default",
+      "r2": 0.9289968233928303,
+      "mae": 1.1531752947770395,
+      "rmse": 2.3289785759957597,
+      "fit_seconds": 0.11080439999932423,
+      "best_params": {},
+      "cv_rmse": null
+    },
+    {
+      "model": "random_forest",
+      "variant": "tuned",
+      "r2": 0.9286336767690445,
+      "mae": 1.1840293244267244,
+      "rmse": 2.334926775008479,
+      "fit_seconds": 5.809005260467529,
+      "best_params": {
+        "n_estimators": 350,
+        "min_samples_leaf": 1,
+        "max_features": 1.0,
+        "max_depth": null
+      },
+      "cv_rmse": 1.96749397033952
+    },
+    {
+      "model": "random_forest",
+      "variant": "default",
+      "r2": 0.9282519813298777,
+      "mae": 1.187919282641298,
+      "rmse": 2.3411625061800447,
+      "fit_seconds": 1.9049104999867268,
+      "best_params": {},
+      "cv_rmse": null
+    },
+    {
+      "model": "tree",
+      "variant": "default",
+      "r2": 0.9188219856818547,
+      "mae": 1.2396357112526541,
+      "rmse": 2.490266440590998,
+      "fit_seconds": 0.3316000000340864,
+      "best_params": {},
+      "cv_rmse": null
+    },
+    {
+      "model": "tree",
+      "variant": "tuned",
+      "r2": 0.912533534228664,
+      "mae": 1.3030654539171442,
+      "rmse": 2.584921705142935,
+      "fit_seconds": 0.3229539394378662,
+      "best_params": {
+        "max_depth": 20,
+        "min_samples_leaf": 1,
+        "min_samples_split": 2
+      },
+      "cv_rmse": 2.3007513556571553
+    },
+    {
+      "model": "poly_ridge",
+      "variant": "tuned",
+      "r2": 0.7652561267499234,
+      "mae": 2.551233429397147,
+      "rmse": 4.234710610384964,
+      "fit_seconds": 0.1629025936126709,
+      "best_params": {
+        "alpha": 0.01,
+        "degree": 2
+      },
+      "cv_rmse": 3.4641857432225565
+    },
+    {
+      "model": "poly_ridge",
+      "variant": "default",
+      "r2": 0.7649718334243205,
+      "mae": 2.5483352312390566,
+      "rmse": 4.237274118564873,
+      "fit_seconds": 0.1473751000012271,
+      "best_params": {},
+      "cv_rmse": null
+    },
+    {
+      "model": "linear",
+      "variant": "tuned",
+      "r2": 0.7616910012116833,
+      "mae": 2.5542157335045714,
+      "rmse": 4.266746344095671,
+      "fit_seconds": 0.16544175148010254,
+      "best_params": {
+        "fit_intercept": true
+      },
+      "cv_rmse": 3.50640057531663
+    },
+    {
+      "model": "linear",
+      "variant": "default",
+      "r2": 0.7616910012116833,
+      "mae": 2.5542157335045714,
+      "rmse": 4.266746344095671,
+      "fit_seconds": 0.4624871999840252,
+      "best_params": {},
+      "cv_rmse": null
+    }
+  ],
+  "split_comparison": [
+    {
+      "model": "linear",
+      "split": "random",
+      "r2": 0.8120542249663834,
+      "rmse": 3.4888718358529873
+    },
+    {
+      "model": "poly_ridge",
+      "split": "random",
+      "r2": 0.8115253056884643,
+      "rmse": 3.4937775995149964
+    },
+    {
+      "model": "knn",
+      "split": "random",
+      "r2": 0.9751920734379494,
+      "rmse": 1.2675466914580182
+    },
+    {
+      "model": "tree",
+      "split": "random",
+      "r2": 0.951605631700542,
+      "rmse": 1.7703785738165205
+    },
+    {
+      "model": "random_forest",
+      "split": "random",
+      "r2": 0.9684531294853276,
+      "rmse": 1.4293772770936735
+    },
+    {
+      "model": "linear",
+      "split": "temporal",
+      "r2": 0.7616910012116833,
+      "rmse": 4.266746344095671
+    },
+    {
+      "model": "poly_ridge",
+      "split": "temporal",
+      "r2": 0.7652561267499234,
+      "rmse": 4.234710610384964
+    },
+    {
+      "model": "knn",
+      "split": "temporal",
+      "r2": 0.9387854951768781,
+      "rmse": 2.162488339654795
+    },
+    {
+      "model": "tree",
+      "split": "temporal",
+      "r2": 0.912533534228664,
+      "rmse": 2.584921705142935
+    },
+    {
+      "model": "random_forest",
+      "split": "temporal",
+      "r2": 0.9286336767690445,
+      "rmse": 2.334926775008479
+    }
+  ],
+  "per_item": [
+    {
+      "Item": "Plantains and others",
+      "mae": 1.777521572710474,
+      "rmse": 3.957451953741637,
+      "n": 84
+    },
+    {
+      "Item": "Sweet potatoes",
+      "mae": 1.7956342613467668,
+      "rmse": 3.2735510015135594,
+      "n": 206
+    },
+    {
+      "Item": "Potatoes",
+      "mae": 2.082771580919879,
+      "rmse": 3.167319098378673,
+      "n": 378
+    },
+    {
+      "Item": "Yams",
+      "mae": 1.496188109136096,
+      "rmse": 2.647584628821887,
+      "n": 82
+    },
+    {
+      "Item": "Cassava",
+      "mae": 1.513859807227874,
+      "rmse": 2.35183547982665,
+      "n": 164
+    },
+    {
+      "Item": "Sorghum",
+      "mae": 0.6046547321846799,
+      "rmse": 1.915707923215982,
+      "n": 260
+    },
+    {
+      "Item": "Maize",
+      "mae": 0.7522575102377391,
+      "rmse": 1.6505622133564992,
+      "n": 366
+    },
+    {
+      "Item": "Rice, paddy",
+      "mae": 0.5065875273119511,
+      "rmse": 0.7278482928254848,
+      "n": 266
+    },
+    {
+      "Item": "Wheat",
+      "mae": 0.38179411670684327,
+      "rmse": 0.5160008252373406,
+      "n": 322
+    },
+    {
+      "Item": "Soybeans",
+      "mae": 0.2600651231804397,
+      "rmse": 0.40818446862077334,
+      "n": 227
+    }
+  ],
+  "train_ranges": {
+    "Year": [
+      1990.0,
+      2009.0
+    ],
+    "average_rain_fall_mm_per_year": [
+      51.0,
+      3240.0
+    ],
+    "pesticides_tonnes": [
+      0.04,
+      335742.0
+    ],
+    "avg_temp": [
+      1.88,
+      30.32
+    ]
+  }
+}

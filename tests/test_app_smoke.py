@@ -7,8 +7,8 @@ from streamlit.testing.v1 import AppTest
 
 from src.config import MODELS_DIR, RAW_CSV, REPORTS_DIR, ROOT
 
-PAGES = ["app/Tahmin.py", "app/pages/2_Iklim_Senaryosu.py",
-         "app/pages/3_Model_Karsilastirma.py", "app/pages/4_Veri_Kesfi.py"]
+PAGES = ["app/Tahmin.py", "app/pages/2_İklim_Senaryosu.py",
+         "app/pages/3_Model_Karşılaştırma.py", "app/pages/4_Veri_Keşfi.py"]
 READY = RAW_CSV.exists() and (REPORTS_DIR / "metrics.json").exists() and (MODELS_DIR / "best_model.joblib").exists()
 
 

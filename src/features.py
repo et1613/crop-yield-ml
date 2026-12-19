@@ -64,7 +64,7 @@ def build_preprocessor(
 
     scale=False sadece KNN'de ölçeklemenin etkisini göstermek için kullanılır.
     """
-    num_steps = [("log", FunctionTransformer(log_skewed))]
+    num_steps = [("log", FunctionTransformer(log_skewed, feature_names_out="one-to-one"))]
     if scale:
         num_steps.append(("scale", StandardScaler()))
     if poly_degree:

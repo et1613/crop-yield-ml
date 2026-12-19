@@ -48,6 +48,15 @@ def test_scale_false_skips_scaler(toy_df):
     assert "scale" not in prep.named_steps["columns"].named_transformers_["num"].named_steps
 
 
+def test_feature_names_available(toy_df):
+    X = clean(toy_df)[FEATURES]
+    prep = build_preprocessor(use_cluster=True, n_clusters=2).fit(X)
+    names = list(prep.named_steps["columns"].get_feature_names_out())
+    assert "num__avg_temp" in names
+    assert "cat__Item_Wheat" in names
+    assert any(n.startswith("cat__iklim_kumesi_") for n in names)
+
+
 def test_choose_k_columns(toy_df):
     res = choose_k(clean(toy_df), k_range=range(2, 3))
     assert list(res.columns) == ["k", "inertia", "silhouette"]

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Proje kökü: `C:\Users\acer\Desktop\ML\crop-yield-ml`. Tüm komutlar bu klasörde, `.venv` aktifken çalışır.
+- Proje kökü: `crop-yield-ml/`. Tüm komutlar bu klasörde, `.venv` aktifken çalışır.
 - Windows 11 + PowerShell'de çalışmalı. Yollar `pathlib` ile kurulur.
 - Ham veri (`data/raw/`), işlenmiş veri (`data/processed/`) ve `.venv/` repoya girmez.
 - Tüm rastgelelik `random_state=42`.

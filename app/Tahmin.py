@@ -4,6 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -39,6 +40,10 @@ inputs = {
                                 step=0.1, key=f"t_{k}"),
 }
 model_name, model = model_selector(models, report, "tahmin")
+if model_name == "knn":
+    st.caption("ℹ️ KNN, seçilen ülke-ürünün en yakın yıllarındaki verime bakar. Sıcaklık, yağış ve pestisit "
+               "değişiklikleri tahmini çok az etkiler. İklim etkisini görmek için Random Forest veya "
+               "Karar Ağacı seçin.")
 
 pred = predict_yield(model, inputs)
 history = df[(df["Area"] == country) & (df["Item"] == item)]
@@ -46,10 +51,16 @@ mean_yield = history["yield_t_ha"].mean()
 
 m1, m2, m3 = st.columns(3)
 m1.metric("Tahmini verim", f"{pred:.2f} t/ha", f"{pred - mean_yield:+.2f} t/ha (geçmiş ort.'ya göre)")
-m2.metric(f"{country} / {item} geçmiş ortalaması", f"{mean_yield:.2f} t/ha")
-m3.metric("Son gerçek değer", f"{history['yield_t_ha'].iloc[-1]:.2f} t/ha ({int(history['Year'].iloc[-1])})")
+m2.metric("Geçmiş ortalama", f"{mean_yield:.2f} t/ha")
+m3.metric(f"Son gerçek değer ({int(history['Year'].iloc[-1])})", f"{history['yield_t_ha'].iloc[-1]:.2f} t/ha")
 
 flags = extrapolation_flags(inputs, report["train_ranges"])
+year_max = int(report["train_ranges"]["Year"][1])
+if "Year" in flags and inputs["Year"] > year_max:
+    # Eğitim sonrası yılları tahmin etmek projenin amacı (test dönemi 2010–2013); ayrı ve yumuşak not
+    flags.remove("Year")
+    st.caption(f"ℹ️ Modeller 1990–{year_max} verisiyle eğitildi; {year_max} sonrası yıllar için yapılan tahmin "
+               "geleceğe yönelik tahmindir. Uzak yıllarda model artan verim trendini tam yakalayamayabilir.")
 if flags:
     st.warning("⚠️ Şu girişler eğitim verisinin aralığı dışında: "
                + ", ".join(COLUMN_LABELS[f] for f in flags)
@@ -57,6 +68,13 @@ if flags:
                "(ağaç tabanlı modeller aralık dışında sabit değer verir).")
 
 st.subheader("Geçmiş verim ve tahmin")
-chart = history[["Year", "yield_t_ha"]].rename(columns={"yield_t_ha": "Gerçek verim"}).set_index("Year")
-chart = pd.concat([chart, pd.DataFrame({"Tahmin": [pred]}, index=[inputs["Year"]])])
-st.scatter_chart(chart, y=["Gerçek verim", "Tahmin"], height=350)
+points = pd.concat([
+    history[["Year", "yield_t_ha"]].assign(Seri="Gerçek verim"),
+    pd.DataFrame({"Year": [inputs["Year"]], "yield_t_ha": [pred], "Seri": ["Tahmin"]}),
+])
+chart = alt.Chart(points).mark_line(point=alt.OverlayMarkDef(size=90, filled=True)).encode(
+    x=alt.X("Year:Q", title="Yıl", scale=alt.Scale(zero=False), axis=alt.Axis(format="d")),
+    y=alt.Y("yield_t_ha:Q", title="Verim (t/ha)"),
+    color=alt.Color("Seri:N", title=None),
+).properties(height=350)
+st.altair_chart(chart, width="stretch")

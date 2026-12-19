@@ -26,13 +26,24 @@ COLUMN_LABELS = {
 
 
 def load_artifacts(models_dir: Path, report_path: Path) -> tuple[dict, dict] | None:
-    """Eğitilmiş modelleri ve metrics.json'u yükler. Eksikse None döner (sayfa uyarı gösterir)."""
+    """Eğitilmiş modelleri ve metrics.json'u yükler.
+
+    metrics.json veya en iyi modelin dosyası yoksa None döner (sayfa uyarı gösterir).
+    Diğer model dosyalarından eksik olan atlanır: Random Forest dosyası (~96 MB) GitHub'a
+    konmadığı için repo klonlandığında sadece yeniden eğitilince gelir.
+    """
     models_dir, report_path = Path(models_dir), Path(report_path)
-    paths = {name: models_dir / f"{name}.joblib" for name in MODEL_NAMES}
-    if not report_path.exists() or not all(p.exists() for p in paths.values()):
+    if not report_path.exists():
         return None
-    models = {name: joblib.load(p) for name, p in paths.items()}
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    paths = {name: models_dir / f"{name}.joblib" for name in MODEL_NAMES}
+    best = report.get("best_model")
+    if best in paths and not paths[best].exists():
+        # En iyi modelin kendi dosyası yoksa (ör. git'e konmayan random_forest) kopyası kullanılır
+        paths[best] = models_dir / "best_model.joblib"
+    if not paths.get(best, models_dir / "_").exists():
+        return None
+    models = {name: joblib.load(p) for name, p in paths.items() if p.exists()}
     return models, report
 
 
@@ -63,6 +74,16 @@ def extrapolation_flags(inputs: dict, train_ranges: dict) -> list[str]:
     """Eğitim verisinin aralığı dışında kalan sayısal girişlerin kolon adları."""
     return [c for c in NUM_COLS if c in train_ranges
             and not (train_ranges[c][0] <= inputs[c] <= train_ranges[c][1])]
+
+
+def scenario_model_name(models: dict) -> str:
+    """İklim senaryosu için varsayılan model.
+
+    KNN en iyi test skorunu verse de tahmini sıcaklıkla değişmez: en yakın komşular her zaman aynı
+    ülke-ürünün kayıtlarıdır (notebook 02, bölüm 8). Bu yüzden senaryoda iklime duyarlı bir ağaç
+    modeli tercih edilir: varsa Random Forest, yoksa Karar Ağacı.
+    """
+    return "random_forest" if "random_forest" in models else "tree"
 
 
 def scenario_curve(model, base_inputs: dict, deltas=np.arange(-1, 3.25, 0.25)) -> pd.DataFrame:

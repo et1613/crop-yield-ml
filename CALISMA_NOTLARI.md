@@ -1,0 +1,171 @@
+# 📚 Çalışma Notları — Final Sınavı Hazırlığı
+
+Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorulabilir** formatında özetler. Örnekler doğrudan bu projeden.
+
+---
+
+## 1. Makine öğrenmesi süreci (KDD)
+**Ne:** Veri toplama → temizleme → keşif (EDA) → ön işleme → modelleme → değerlendirme → kullanıma alma.
+**Projede:** Kaggle verisi → `clean()` → `01_eda.ipynb` → `ColumnTransformer` → 5 model → `metrics.json` → Streamlit.
+**Sınav:** *"Bir ML projesinin aşamalarını sıralayınız."* En çok zaman genelde veri temizlemeye gider; bu projede satırların %53'ü tekrardı.
+
+## 2. Problem tipi: regresyon mu, sınıflandırma mı?
+- **Regresyon:** sürekli sayı tahmini (verim = 4,7 t/ha).
+- **Sınıflandırma:** sınıf etiketi tahmini (hastalık var/yok).
+- **Kümeleme:** etiketsiz veride grup bulma (denetimsiz). Projede iklim kümeleri.
+**Sınav:** *"Verim tahmini hangi problem tipidir, neden?"* → Hedef sürekli sayı olduğu için regresyon.
+
+## 3. Veri ön işleme
+| Adım | Ne | Projede neden |
+|---|---|---|
+| Tekrar silme | Aynı gözlemin birden fazla kopyası | Sıcaklık şehir bazlı birleştirildiği için 28.242 → 13.130 satır. Silinmezse büyük ülkeler fazla ağırlık alır ve çapraz doğrulamada sızıntı olur |
+| Eksik değer | NaN doldurma veya silme | Bu veride yoktu (kontrol edildi) |
+| One-hot encoding | Kategorik → 0/1 kolonları | Ülke ve ürün sayı değil. "Wheat=3" gibi etiket kodlama sahte bir sıralama yaratır |
+| Ölçekleme (StandardScaler) | (x − ortalama) / std | KNN mesafe kullanır; büyük ölçekli kolon (pestisit: 0–367.000) diğerlerini ezer |
+| Log dönüşümü | log(1+x) | Çarpık dağılımı (hedef çarpıklığı 2,1 → 0,36) normale yaklaştırır |
+| Uç değer analizi (IQR) | Q1 − 1,5·IQR altı, Q3 + 1,5·IQR üstü | 403 uç değer bulundu ama gerçek gözlem oldukları için silinmedi |
+
+**Sınav:**
+- *"KNN'de neden ölçekleme gerekir?"* → Öklid mesafesinde büyük değerli öznitelik baskın olur.
+- *"Ölçekleyici neden sadece eğitim verisine fit edilir?"* → Test verisinin bilgisi (ortalama, std) modele sızmasın diye. Projede `Pipeline` bunu otomatik yapıyor.
+
+## 4. Train/test ayrımı ve veri sızıntısı (data leakage)
+- **Rastgele ayrım:** satırlar karıştırılıp %80/%20 bölünür.
+- **Zamansal ayrım:** geçmişle eğitilir, gelecekle test edilir (≤2009 / ≥2010).
+- **Projedeki kanıt:** Rastgele ayrımda aynı ülke-ürünün 2008 ve 2010 yılları eğitimde, 2009 testte olabiliyor. Model komşu yılları "ezberleyerek" tahmin yapıyor ve skor şişiyor (R² rastgele ayrımda daha yüksek, sayılar raporda).
+**Sınav:** *"Veri sızıntısı nedir, örnek veriniz."* → Eğitim sırasında modelin, gerçek kullanımda erişemeyeceği bilgiyi görmesi.
+
+## 5. Çapraz doğrulama (cross-validation)
+- **k-katlı (k-fold):** Veri k parçaya bölünür; her seferinde biri doğrulama, kalanı eğitim. Sonuç k skorun ortalaması.
+- **TimeSeriesSplit:** Katlar zaman sırasını korur; her katta model sadece geçmiş yıllarla eğitilip sonraki yıllarda doğrulanır.
+- **Neden:** Tek bir ayrıma göre değil, birden fazla ayrıma göre daha güvenilir performans tahmini. Hiperparametre seçerken test setine dokunmamak için kullanılır.
+**Sınav:** *"Test seti ile doğrulama seti farkı?"* → Doğrulama seti model ve parametre seçmek için, test seti en sonda bir kez, tarafsız performans ölçümü için kullanılır.
+
+## 6. Lineer regresyon (W5)
+- **Model:** ŷ = b₀ + b₁x₁ + … + bₙxₙ
+- **En küçük kareler:** Σ(yᵢ − ŷᵢ)² toplamını minimize eden katsayılar.
+- **Projede:** Temel model. Ürün × iklim gibi etkileşimleri yakalayamadığı için en zayıf modellerden biri çıktı.
+**Sınav:** *"Lineer regresyonda hata nasıl minimize edilir?"* → Kareli hataların toplamı (en küçük kareler yöntemi).
+
+## 7. Polinom regresyon ve Ridge
+- **Polinom:** Öznitelikleri x, x², x·z gibi terimlerle genişletip doğrusal model kurmak. Eğri ilişkileri yakalar.
+- **Derece arttıkça:** eğitim hatası düşer, ama overfitting riski artar.
+- **Ridge (L2 düzenlileştirme):** Kayıp + α·Σbᵢ². Büyük katsayıları cezalandırır, overfitting'i azaltır. α büyüdükçe model sadeleşir.
+**Sınav:** *"Ridge'de α parametresinin etkisi nedir?"*
+
+## 8. Overfitting, underfitting, bias-variance (W5)
+| | Eğitim hatası | Test hatası | Örnek |
+|---|---|---|---|
+| Underfitting (yüksek bias) | Yüksek | Yüksek | Lineer model, derinliği 2 olan ağaç |
+| İyi uyum | Düşük | Düşük | |
+| Overfitting (yüksek variance) | Çok düşük | Yüksek | Derinliği sınırsız ağaç, k=1 KNN |
+
+**Projede:** Doğrulama eğrileri (`val_knn_k.png`, `val_tree_depth.png`). Karmaşıklık arttıkça eğitim hatası sürekli düşüyor; doğrulama hatası önce düşüp sonra sabitleniyor veya artıyor.
+**Sınav:** *"Overfitting'i nasıl anlarsınız ve nasıl önlersiniz?"* → Eğitim-doğrulama hata farkına bakılır. Önlemler: daha basit model, düzenlileştirme, daha fazla veri, çapraz doğrulama, ağaçta budama (`max_depth`, `min_samples_leaf`).
+
+## 9. Karar ağacı (W6)
+- **Fikir:** Veriyi en iyi ayıran soruyla böl ("sıcaklık < 18 °C?"), her alt kümede tekrar et.
+- **Sınıflandırmada bölme kriteri:** Gini = 1 − Σpᵢ² veya entropi.
+- **Regresyonda bölme kriteri:** Varyans (MSE) azalması. Yaprak tahmini, yapraktaki değerlerin ortalaması.
+- **Hiperparametreler:** `max_depth`, `min_samples_split`, `min_samples_leaf`. Ağacı sınırlamak overfitting'i önler.
+- **Artı:** Yorumlanabilir, ölçekleme istemez.
+- **Eksi:** Kararsız (veri değişince ağaç değişir), kolay overfit olur.
+- **Ekstrapolasyon sınırı:** Eğitimde görülmeyen aralıkta (ör. 40 °C) sabit bir değer verir. Uygulamadaki iklim senaryosunda eğri bu yüzden basamaklı ve uçlarda düz.
+**Sınav:** *"Gini indeksini hesaplayınız."* Örnek: 6 Evet, 4 Hayır → 1 − (0,6² + 0,4²) = 0,48
+
+## 10. Random Forest
+- **Fikir:** Çok sayıda karar ağacı. Her ağaç verinin bootstrap örneğiyle (bagging) ve her bölmede rastgele bir öznitelik alt kümesiyle eğitilir. Tahmin, ağaçların ortalaması.
+- **Neden iyi:** Ağaçların hataları birbirini götürür, variance düşer.
+- **Hiperparametreler:** `n_estimators`, `max_depth`, `max_features`, `min_samples_leaf`.
+- **Öznitelik önemi:** Her özniteliğin bölmelerde sağladığı ortalama hata azalması (`feature_importance.png`).
+**Sınav:** *"Bagging nedir? Random Forest tek ağaca göre neden daha iyidir?"*
+
+## 11. KNN, k-en yakın komşu (W7)
+- **Fikir:** Yeni nokta için eğitimdeki en yakın k noktayı bul. Regresyonda tahmin bunların (ağırlıklı) ortalaması.
+- **Tembel öğrenici (lazy learner):** Eğitim aşaması yok, tüm hesap tahmin anında yapılıyor.
+- **Mesafe:** Öklid (p=2) √Σ(xᵢ − yᵢ)², Manhattan (p=1) Σ|xᵢ − yᵢ|
+- **k seçimi:** Küçük k → gürültüye duyarlı (overfitting). Büyük k → aşırı düzleşme (underfitting). Projede çapraz doğrulamayla seçildi.
+- **weights="distance":** Yakın komşular daha çok ağırlık alır.
+- **Ölçekleme şart:** Projede ölçeklemesiz KNN'in belirgin şekilde kötüleştiği gösterildi.
+**Sınav:** *"(8,4) noktasını k=3 ile sınıflandırınız."* Mesafeleri hesapla, sırala, en yakın 3'ün çoğunluk sınıfı (regresyonda ortalaması).
+
+## 12. K-means kümeleme (W8)
+1. k merkez rastgele seçilir.
+2. Her nokta en yakın merkeze atanır.
+3. Merkezler, kümedeki noktaların ortalamasına taşınır.
+4. Merkezler değişmeyene kadar 2–3 tekrarlanır.
+
+- **k seçimi:**
+  - **Dirsek yöntemi:** inertia (küme içi kareler toplamı) eğrisinin kırıldığı nokta.
+  - **Silüet skoru:** −1 ile 1 arası; yüksek değer, kümelerin iyi ayrıldığını gösterir.
+- **Projede:** Ülkeler sıcaklık ve yağışa göre 4 iklim kümesine ayrıldı (k=4). Küme, modele yeni öznitelik olarak verildi.
+- **Dezavantaj:** k önceden verilmeli, başlangıca duyarlı (`n_init=10` ile birkaç kez çalıştırıldı), küresel kümeler varsayar, ölçeğe duyarlı.
+- **DBSCAN farkı:** Yoğunluk tabanlı, k istemez, gürültüyü ayırır, düzensiz şekilli kümeleri bulur.
+**Sınav:** *"K-means'in adımlarını yazınız. Dirsek yöntemi nedir?"*
+
+## 13. Hiperparametre optimizasyonu
+- **Parametre ve hiperparametre farkı:** Parametre modelin eğitimde öğrendiği değerdir (lineer regresyon katsayıları). Hiperparametre eğitimden önce bizim seçtiğimiz değerdir (k, `max_depth`, α).
+- **Grid Search:** Izgaradaki tüm kombinasyonları dener. Kesin sonuç verir ama yavaştır (KNN: 30×2×2 = 120 kombinasyon × 5 kat).
+- **Randomized Search:** Izgaradan rastgele n kombinasyon dener. Büyük ızgaralarda çok daha hızlıdır (Random Forest'ta 30 deneme).
+**Sınav:** *"Grid Search ile Random Search'ü karşılaştırınız."*
+
+## 14. Değerlendirme metrikleri (regresyon)
+| Metrik | Formül | Yorum |
+|---|---|---|
+| MAE | (1/n)·Σ\|y − ŷ\| | Ortalama mutlak hata, birimi t/ha, uç değere az duyarlı |
+| RMSE | √((1/n)·Σ(y − ŷ)²) | Büyük hataları daha çok cezalandırır, birimi t/ha |
+| R² | 1 − SS_res / SS_tot | Açıklanan varyans oranı. 1 mükemmel, 0 ortalamayı tahmin etmek kadar |
+
+**Sınav:** *"RMSE neden her zaman MAE'den büyük veya eşittir?"* → Kare alma büyük hataları büyütür.
+**Sınıflandırma hatırlatma** (sınavda çıkabilir): Doğruluk = (TP+TN)/Toplam, Precision = TP/(TP+FP), Recall = TP/(TP+FN), F1 = 2PR/(P+R), karışıklık matrisi (confusion matrix).
+
+## 15. Hedef dönüşümü (TransformedTargetRegressor)
+- Model log(1+y) üzerinde eğitilir, tahmin exp(ŷ) − 1 ile geri çevrilir.
+- **Neden:** Çarpık hedefte model, yüksek değerli az sayıdaki örneğe (patates) aşırı odaklanmaz.
+
+## 16. Pipeline ve ColumnTransformer
+- **Pipeline:** Ön işleme ve model tek bir nesne. `fit` sadece eğitim verisinde çalıştığı için sızıntıyı önler; kaydedilip uygulamada aynen kullanılır (`joblib`).
+- **ColumnTransformer:** Farklı kolonlara farklı işlem: kategoriklere one-hot, sayısallara log + ölçekleme.
+
+## 17. Web uygulaması (Streamlit)
+- **Akış:** Kullanıcı girişi → `DataFrame` → kayıtlı pipeline (`.joblib`) → `predict` → ekranda gösterim.
+- **Uygulama içinde eğitim yapılmaz.** Model önceden `python -m src.train` ile eğitilip kaydediliyor.
+- **Güvenlik kontrolleri:**
+  - Eğitim aralığı dışındaki girişte ekstrapolasyon uyarısı
+  - Negatif tahmin 0'a kırpılıyor
+  - Ürün listesi ülkeye göre süzülüyor
+  - Model dosyası yoksa anlaşılır bir mesaj gösteriliyor
+
+---
+
+### Hızlı tekrar soruları
+1. Bu projede neden zamansal ayrım kullandınız?
+2. KNN'i ölçeklemeden çalıştırırsak ne olur?
+3. Karar ağacının derinliği arttıkça eğitim ve test hatası nasıl değişir?
+4. Random Forest, tek bir karar ağacından neden daha iyi genelleme yapar?
+5. K-means'te k'yı nasıl seçtiniz?
+6. GridSearchCV hangi skoru maksimize ediyor? (neg_RMSE: RMSE'nin negatifi, çünkü sklearn skoru maksimize eder)
+7. R² = 0,94 ne anlama gelir?
+8. Tekrarlı satırları silmeseydik ne olurdu?
+
+---
+
+## 18. Projenin sonuçları (bilinmesi gereken sayılar)
+
+| Konu | Değer |
+|---|---|
+| Veri | 28.242 ham satır → 13.130 temiz satır, 101 ülke, 10 ürün, 1990–2013 |
+| Ayrım | Eğitim ≤ 2009 (10.775), test 2010–2013 (2.355) |
+| En iyi model | KNN (k = 2, Manhattan, mesafe ağırlıklı): R² 0,939, MAE 1,03, RMSE 2,16 t/ha |
+| İkinci | Random Forest (350 ağaç): R² 0,929, RMSE 2,34 |
+| Doğrusal modeller | R² ≈ 0,76, RMSE ≈ 4,2 |
+| Rastgele ve zamansal ayrım | KNN R² 0,975 ve 0,939: rastgele ayrım iyimser |
+| Ölçeklemesiz KNN | RMSE 2,16 → 2,42 (%12 kötü) |
+| İklim kümesi (k = 4) | Katkı yok, çünkü `Area` kolonu aynı bilgiyi taşıyor |
+| En önemli öznitelik | Ürün tipi (patates ≈ %32), sonra pestisit (≈ %10) |
+
+**Sınavda sorulabilecek "neden" soruları:**
+- **"Optimize karar ağacı neden testte varsayılandan kötü?"** CV, 1990–2009 içindeki doğrulama katlarında optimize eder; test dönemi farklı. Ayrıca fark küçük (2,49 ve 2,59).
+- **"KNN neden iklim senaryosunda düz çizgi veriyor?"** Ülke ve ürün one-hot farkı büyük bir mesafe cezası getiriyor. En yakın 2 komşu hep aynı ülke-ürünün geçmiş yılları; sıcaklık değişince bu kayıtların hepsine aynı mesafe ekleniyor ve komşular değişmiyor.
+- **"Ağaç neden aralık dışında sabit tahmin verir?"** Yaprak değeri, o bölgedeki eğitim örneklerinin ortalamasıdır. 40 °C, en uçtaki bölgeye (> 30 °C) düşer ve tahmin değişmez.
+- **"CV RMSE (1,70) neden test RMSE'sinden (2,16) düşük?"** Doğrulama katları eğitim yıllarına daha yakın. Test yılları 1–4 yıl uzakta ve verim trendi arttıkça modeller eksik tahmin yapıyor.
