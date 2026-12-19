@@ -168,6 +168,7 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 - **"Optimize karar ağacı neden testte varsayılandan kötü?"** CV, 1990–2009 içindeki doğrulama katlarında optimize eder; test dönemi farklı. Ayrıca fark küçük (2,49 ve 2,55).
 - **"KNN neden iklim senaryosunda düz çizgi veriyor?"** Ülke ve ürün one-hot farkı büyük bir mesafe cezası getiriyor. En yakın 2 komşu hep aynı ülke-ürünün geçmiş yılları; sıcaklık değişince bu kayıtların hepsine aynı mesafe ekleniyor ve komşular değişmiyor.
 - **"Ağaç neden aralık dışında sabit tahmin verir?"** Yaprak değeri, o bölgedeki eğitim örneklerinin ortalamasıdır. 40 °C, en uçtaki bölgeye (> 30 °C) düşer ve tahmin değişmez.
+- **"Veri 2013'te bitiyor, bu proje ne işe yarar?"** Amaç bugünün verimini söylemek değil, doğru yöntemi kurmaktı. Zamansal ayrımla (1990–2009 → 2010–2013) "geleceği tahmin etmeyi" verinin içinde taklit ettim, bu yüzden raporladığım skor görülmemiş yıllardaki başarıdır. Tahmin ufku uzadıkça hatanın büyüdüğünü de ölçtüm (2010'da +0,03, 2013'te +0,47 t/ha eksik tahmin); bugünkü verimleri muhtemelen düşük tahmin eder. Güncel veri gelirse aynı hat yeniden eğitilir.
 - **"CV RMSE (1,69) neden test RMSE'sinden (2,16) düşük?"** Doğrulama katları eğitim yıllarına daha yakın. Test yılları 1–4 yıl uzakta ve verim trendi arttıkça modeller eksik tahmin yapıyor.
 
 

@@ -327,6 +327,12 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 - **Korelasyon, nedensellik değil:** İklim senaryosu bir iklim modeli değil, veride öğrenilmiş ilişkilerin bir yansıması.
 - **Model boyutu:** Random Forest model dosyası (≈ 92 MB) GitHub sınırları nedeniyle repoya eklenmedi; `python -m src.train` ile yeniden üretilir. Uygulama bu dosya olmadan da çalışır.
 
+**Verinin güncelliği:** Veri 2013'te bitiyor, yani bugün için eski. Bu durum projenin sonuçlarını geçersiz kılmaz, ama neyi iddia edebileceğini sınırlar:
+- **Geçerli olan:** Raporlanan başarı (R² 0,939, RMSE 2,16 t/ha), modelin *eğitimde görmediği yılları* ne kadar iyi tahmin ettiğinin ölçüsüdür. Zamansal ayrım bu durumu verinin kendi içinde taklit eder (1990–2009 → 2010–2013). Projenin asıl katkısı olan yöntem (sızıntısız ön işleme, yıl bazlı çapraz doğrulama, karşılaştırma) verinin yaşından bağımsızdır.
+- **Sınırlı olan:** 2013 sonrası için yapılan her tahmin, eğitim döneminin 4 yıldan fazla dışına çıkar. Test döneminde bile ortalama hata 2010'da +0,03 t/ha'dan 2013'te +0,47 t/ha'ya çıkıyor: modeller verim artışını geleceğe taşıyamıyor ve ufuk uzadıkça verimi olduğundan düşük tahmin ediyor. Bugünkü verimlerin de büyük olasılıkla düşük tahmin edileceği beklenir. İklim de 2013'ten beri değişti; iklim senaryosu bu yüzden "bugünün iklimi" değil, 1990–2009 ilişkilerinin bir yansımasıdır.
+- **Uygulamaya yansıması:** Tahmin sayfası, eğitim dönemi sonrasındaki yıllarda modele özgü bir bilgi notu, eğitim aralığı dışındaki girişlerde uyarı gösterir.
+- **Güncel veriyle kullanım:** Hat, aynı şemadaki daha yeni bir veriyle değişiklik yapmadan yeniden eğitilebilir (`python -m src.train`); `TEST_START_YEAR` değiştirilerek test dönemi kaydırılır.
+
 **Sonuç:**
 - Zamansal testte en iyi model **optimize KNN** oldu (R² 0,939, RMSE 2,16 t/ha). En iyi model test RMSE'sine göre seçildi; çapraz doğrulama sıralaması da aynı sonucu veriyor (KNN CV RMSE 1,69, en düşük). Seçim test setine bakılarak yapıldığı için test skoru hafif iyimser olabilir; CV'nin aynı modeli seçmesi bu riski azaltır.
 - Random Forest çok yakın (R² 0,929) ve iklim girişlerine tepki verdiği için senaryo analizinde daha kullanışlı.
