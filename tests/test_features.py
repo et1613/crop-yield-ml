@@ -61,3 +61,20 @@ def test_choose_k_columns(toy_df):
     res = choose_k(clean(toy_df), k_range=range(2, 3))
     assert list(res.columns) == ["k", "inertia", "silhouette"]
     assert isinstance(res, pd.DataFrame)
+
+
+def test_cluster_learns_train_countries_only(toy_df):
+    # Sızıntı kontrolü: K-means sadece fit'e verilen (eğitim) ülkeleri öğrenir
+    df = clean(toy_df)
+    train = df[df["Area"] != "Brazil"]
+    clusterer = ClimateClusterer(n_clusters=2).fit(train[FEATURES])
+    assert set(clusterer.area_to_cluster_) == {"Turkey", "Albania"}
+    out = clusterer.transform(df[df["Area"] == "Brazil"][FEATURES])
+    assert out["iklim_kumesi"].str.match(r"^K[01]$").all()
+
+
+def test_cluster_deterministic_with_random_state(toy_df):
+    df = clean(toy_df)[FEATURES]
+    a = ClimateClusterer(n_clusters=2, random_state=42).fit(df).area_to_cluster_
+    b = ClimateClusterer(n_clusters=2, random_state=42).fit(df).area_to_cluster_
+    assert a == b

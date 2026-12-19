@@ -98,7 +98,7 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 - **k seçimi:**
   - **Dirsek yöntemi:** inertia (küme içi kareler toplamı) eğrisinin kırıldığı nokta.
   - **Silüet skoru:** −1 ile 1 arası; yüksek değer, kümelerin iyi ayrıldığını gösterir.
-- **Projede:** Ülkeler sıcaklık ve yağışa göre 4 iklim kümesine ayrıldı (k=4). Küme, modele yeni öznitelik olarak verildi.
+- **Projede:** Ülkeler sıcaklık ve yağışa göre 4 iklim kümesine ayrıldı (k=4). Küme, modele yeni öznitelik olarak verildi. Silüet en yüksek k=6'da (0,461) ama k=4 ile farkı çok küçük (0,457); dirseğe uyduğu ve 4 iklim tipi yorumlanabilir olduğu için k=4 seçildi. K-means sadece eğitim yıllarının (≤ 2009) ülke ortalamalarıyla fit edilir (sızıntı yok).
 - **Dezavantaj:** k önceden verilmeli, başlangıca duyarlı (`n_init=10` ile birkaç kez çalıştırıldı), küresel kümeler varsayar, ölçeğe duyarlı.
 - **DBSCAN farkı:** Yoğunluk tabanlı, k istemez, gürültüyü ayırır, düzensiz şekilli kümeleri bulur.
 **Sınav:** *"K-means'in adımlarını yazınız. Dirsek yöntemi nedir?"*
@@ -169,3 +169,17 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 - **"KNN neden iklim senaryosunda düz çizgi veriyor?"** Ülke ve ürün one-hot farkı büyük bir mesafe cezası getiriyor. En yakın 2 komşu hep aynı ülke-ürünün geçmiş yılları; sıcaklık değişince bu kayıtların hepsine aynı mesafe ekleniyor ve komşular değişmiyor.
 - **"Ağaç neden aralık dışında sabit tahmin verir?"** Yaprak değeri, o bölgedeki eğitim örneklerinin ortalamasıdır. 40 °C, en uçtaki bölgeye (> 30 °C) düşer ve tahmin değişmez.
 - **"CV RMSE (1,70) neden test RMSE'sinden (2,16) düşük?"** Doğrulama katları eğitim yıllarına daha yakın. Test yılları 1–4 yıl uzakta ve verim trendi arttıkça modeller eksik tahmin yapıyor.
+
+
+## 19. Projede geçen ek kavramlar (ne / neden / nasıl sorulur)
+
+| Kavram | Ne? | Projede neden? | Sınavda nasıl sorulur? |
+|---|---|---|---|
+| Ablation | Bir bileşeni çıkarıp performans farkını ölçmek | İklim kümesi ve ölçeklemenin katkısını ölçmek için (küme: katkı yok, ölçekleme: %12) | "Bir özniteliğin işe yarayıp yaramadığını nasıl test edersiniz?" |
+| Heteroskedastisite | Hatanın varyansının tahmin büyüdükçe değişmesi | Residual grafiğinde huni şekli: yüksek verimli yumru ürünlerde hata büyük | "Residual grafiğinde huni şekli neyi gösterir?" |
+| Ekstrapolasyon | Eğitim aralığı dışında tahmin | Ağaç ve KNN aralık dışında sabit/düz kalır, polinom patlar; uygulamada uyarı verilir | "Karar ağacı 40 °C'de ne tahmin eder, neden?" |
+| Log dönüşümü (`log1p`) | log(1 + x); sağa çarpık dağılımı sıkıştırır | Hedef (çarpıklık 2,08 → 0,36), pestisit ve yağış | "Neden log(x) değil log(1+x)?" (0 değerinde tanımsız olmasın) |
+| One-hot encoding | Her kategori için 0/1 kolonu | `Area`, `Item`, iklim kümesi; `handle_unknown="ignore"` ile yeni ülke çökmez | "Label encoding yerine neden one-hot?" (sıralama ilişkisi uydurmamak için) |
+| Rastgele ve zamansal ayrım | Rastgele: satırlar karışık; zamansal: geçmiş → gelecek | Rastgele ayrım komşu yılları sızdırır, KNN hatası %41 düşük görünür | "Zaman serisinde neden rastgele ayrım yapılmaz?" |
+| CV ile test farkı | CV eğitim içi tahmindir, test bağımsız dönemdir | Optimize ağaç testte %3,8 kötü çıktı; CV iyimser (kat sınırında aynı yıl iki tarafa düşebiliyor) | "Hiperparametre araması test başarısını garanti eder mi?" |
+| Bagging | Bootstrap örneklerle çok model eğitip ortalama almak | Random Forest variance'ı düşürür; tek ağaçtan daha kararlı | "Random Forest tek ağaçtan neden daha iyi genelleyebilir?" |

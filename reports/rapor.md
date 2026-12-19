@@ -6,7 +6,11 @@
 
 ---
 
+> **Bölümlerin değerlendirme kriterleriyle eşleşmesi:** 1 → Problem tanımı (10) · 2 → Veri seti seçimi (10) · 3 → Veri ön işleme (10) · 4 → Model geliştirme (20) · 5 → Hiperparametre optimizasyonu (10) · 6 → Değerlendirme ve karşılaştırma (15) · 7 → Web uygulaması (20) · 8 + tüm proje → Teknik hakimiyet (15)
+
 ## 1. Giriş ve problem tanımı
+
+**Motivasyon:** Gıda güvenliği, hangi ülkede hangi üründen ne kadar verim alınacağını önceden kestirebilmeye bağlıdır. İklim değişikliğiyle sıcaklık ortalamaları yükseldikçe "sıcaklık 1–2 °C artarsa verim nasıl etkilenir?" sorusu da önem kazanıyor. Bu proje, geçmiş verilerden verim tahmini yapan ve böyle bir senaryoyu deneyebilen bir araç geliştirmeyi amaçlar. Sınırlarını da açıkça ortaya koyar: model korelasyon öğrenir, nedensel bir iklim modeli değildir.
 
 Tarımsal verim; iklim, tarım girdileri ve ülkenin tarımsal gelişmişliğine bağlıdır. Bu projede bir ülkede belirli bir ürünün **hektar başına verimi (t/ha)**, şu bilgilerden tahmin edilir:
 
@@ -72,7 +76,7 @@ Kullanılan dosya: `yield_df.csv`. FAO (verim, pestisit) ve Dünya Bankası (ya�
   - patates: 22,4 → 31,5 t/ha
   - pirinç: 4,96 → 8,14 t/ha
 
-**İklim kümeleri (K-means):** Ülkeler ortalama yağış ve sıcaklıklarına göre kümelendi. k = 3 ve k = 4'ün silüet skorları neredeyse aynı (0,458 ve 0,457); iklim tiplerini daha iyi ayırdığı için **k = 4** seçildi. Kümeler eğitim dönemindeki 100 ülkenin ortalamalarıyla oluşturuldu.
+**İklim kümeleri (K-means):** Ülkeler ortalama yağış ve sıcaklıklarına göre kümelendi. k, dirsek yöntemi ve silüet skoruyla seçildi. Dirsek eğrisindeki büyük düşüş k = 2→3→4 arasında, sonrası yataylaşıyor. Silüet skorları k = 3, 4, 6 ve 7'de birbirine çok yakın (0,457–0,461; en yüksek k = 6). Farklar ihmal edilebilir olduğu için dirseğe uyan ve yorumlanabilir dört iklim tipi veren **k = 4** seçildi. Kümeler eğitim dönemindeki 100 ülkenin ortalamalarıyla oluşturuldu.
 
 | Küme | Ortalama sıcaklık | Ortalama yağış | Ülke sayısı |
 |---|---|---|---|

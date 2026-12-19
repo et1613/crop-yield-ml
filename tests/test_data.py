@@ -41,3 +41,16 @@ def test_data_checks_keys(toy_df):
     assert checks["rain_constant_per_country"] is True
     assert checks["n_countries"] == 3
     assert checks["year_min"] == 2000 and checks["year_max"] == 2012
+
+
+def test_random_split_reproducible(toy_df):
+    df = clean(toy_df)
+    a, _ = random_split(df)
+    b, _ = random_split(df)
+    assert a.index.equals(b.index)
+
+
+def test_data_checks_flags(toy_df):
+    checks = data_checks(toy_df)
+    assert checks["n_exact_duplicates"] >= 1
+    assert checks["n_key_duplicates"] >= 1
