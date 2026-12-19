@@ -1,14 +1,15 @@
-# Arayüz teması: kâğıt tonu zemin, koyu yeşil vurgu, kömür grisi metin
+# Arayüz teması: yumuşak nötr zemin, beyaz kartlar, orman/adaçayı yeşili vurgu (renkler app/style.py ile aynı)
 [theme]
 base = "light"
 primaryColor = "#2F5D46"
-backgroundColor = "#F7F6F2"
-secondaryBackgroundColor = "#EFEDE6"
-textColor = "#1F2421"
-borderColor = "#E2E0D8"
+backgroundColor = "#F4F5F1"
+secondaryBackgroundColor = "#EDF0EA"
+textColor = "#1E2420"
+borderColor = "#E1E5DD"
 font = "sans-serif"
-baseRadius = "small"
+baseRadius = "medium"
 showWidgetBorder = true
+showSidebarBorder = true
 
 [client]
 toolbarMode = "minimal"

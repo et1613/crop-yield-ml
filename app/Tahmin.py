@@ -9,11 +9,12 @@ import pandas as pd
 import streamlit as st
 
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
-from app.style import ACCENT, SERIES, section, setup_page, sidebar_scope, tr_axis
-from app.utils import MODEL_LABELS, default_inputs, extrapolation_details, extrapolation_flags, format_tr, predict_yield
+from app.style import ACCENT, NEUTRAL, SLATE, card, pill, setup_page, sidebar_scope, tech_label, tr_axis
+from app.utils import (MODEL_LABELS, default_inputs, extrapolation_details, extrapolation_flags, format_tr, item_label,
+                       predict_yield)
 
 setup_page("Ürün Verimi Tahmini", "Ürün verimi tahmini",
-           "Bir ülke ve ürün için hektar başına verimi (t/ha) iklim ve girdi koşullarına göre tahmin eder.")
+           "Ülkeyi, ürünü ve koşulları seçin; hektar başına beklenen verimi geçmiş verilerle karşılaştırarak görün.")
 
 df = require_data()
 models, report = require_artifacts()
@@ -21,88 +22,114 @@ models, report = require_artifacts()
 left, right = st.columns([5, 7], gap="large")
 
 with left:
-    section("Konum ve ürün")
-    country, item = country_item_selectors(df, "tahmin")
-    defaults = default_inputs(df, country, item)
+    with card("girdiler", "Koşullar", "Değerler seçilen ülke ve ürünün son yılıyla doldurulur; dilediğiniz gibi değiştirin."):
+        country, item = country_item_selectors(df, "tahmin")
+        defaults = default_inputs(df, country, item)
+        k = f"{country}_{item}"  # ülke/ürün değişince form yeni varsayılanlarla yenilensin
+        r1, r2 = st.columns(2), st.columns(2)
+        inputs = {
+            "Area": country,
+            "Item": item,
+            "Year": r1[0].number_input("Yıl", 1990, 2040, int(defaults["Year"]), key=f"y_{k}"),
+            "avg_temp": r1[1].number_input("Sıcaklık (°C)", -10.0, 45.0, float(defaults["avg_temp"]),
+                                           step=0.1, format="%.1f", key=f"t_{k}",
+                                           help="Yıllık ortalama hava sıcaklığı."),
+            "average_rain_fall_mm_per_year": r2[0].number_input(
+                "Yağış (mm/yıl)", 0.0, 5000.0, float(defaults["average_rain_fall_mm_per_year"]), step=10.0,
+                format="%.0f", key=f"r_{k}", help="Ülkenin uzun dönem yıllık yağış ortalaması."),
+            "pesticides_tonnes": r2[1].number_input(
+                "Pestisit (ton)", 0.0, 1_000_000.0, float(defaults["pesticides_tonnes"]),
+                step=100.0, format="%.0f", key=f"p_{k}",
+                help="Ülkede bir yılda kullanılan toplam pestisit; ürüne özel değildir."),
+        }
 
-    section("İklim ve girdiler")
-    k = f"{country}_{item}"  # ülke/ürün değişince form yeni varsayılanlarla yenilensin
-    r1, r2 = st.columns(2), st.columns(2)
-    inputs = {
-        "Area": country,
-        "Item": item,
-        "Year": r1[0].number_input("Yıl", 1990, 2040, int(defaults["Year"]), key=f"y_{k}"),
-        "avg_temp": r1[1].number_input("Ortalama sıcaklık (°C)", -10.0, 45.0, float(defaults["avg_temp"]),
-                                       step=0.1, key=f"t_{k}"),
-        "average_rain_fall_mm_per_year": r2[0].number_input(
-            "Yağış (mm/yıl)", 0.0, 5000.0, float(defaults["average_rain_fall_mm_per_year"]), step=10.0,
-            format="%.0f", key=f"r_{k}", help="Veride her ülke için tüm yıllarda aynıdır (uzun dönem ortalaması)."),
-        "pesticides_tonnes": r2[1].number_input(
-            "Pestisit (ton)", 0.0, 1_000_000.0, float(defaults["pesticides_tonnes"]),
-            step=100.0, format="%.0f", key=f"p_{k}", help="Ülkenin toplam kullanımı; ürüne özel değildir."),
-    }
-    st.caption(f"Değerler {country} / {item} için verideki son yılla ({defaults['Year']}) dolduruldu.")
-
-    current = st.session_state.get("tahmin_model", report["best_model"])
-    with st.expander(f"Model: {MODEL_LABELS.get(current, current)}"):
+    best = report["best_model"]
+    with st.expander("Gelişmiş: Model seçimi"):
         model_name, model = model_selector(models, report, "tahmin")
-        st.caption("Varsayılan, test döneminde (2010–2013) en düşük hatayı veren modeldir.")
+        st.caption(f"Varsayılan model ({MODEL_LABELS[best]}), geçmiş yılları en isabetli tahmin eden modeldir.")
         if model_name == "knn":
-            st.caption("KNN, aynı ülke-ürünün en yakın yıllarına bakar; sıcaklık, yağış ve pestisit "
-                       "değişiklikleri tahmini çok az etkiler. İklim etkisi için Random Forest veya Karar Ağacı seçin.")
+            st.caption("Bu model benzer geçmiş yıllara bakar; sıcaklık, yağış ve pestisit değişiklikleri sonucu "
+                       "çok az etkiler. Koşulların etkisini görmek için Random Forest'ı deneyin.")
 
-sidebar_scope(df, report, MODEL_LABELS[model_name])
+sidebar_scope(df, MODEL_LABELS[model_name])
 
 pred = predict_yield(model, inputs)
 history = df[(df["Area"] == country) & (df["Item"] == item)]
 mean_yield = history["yield_t_ha"].mean()
-last_year, last_value = int(history["Year"].iloc[-1]), history["yield_t_ha"].iloc[-1]
+first_year, last_year = int(history["Year"].min()), int(history["Year"].iloc[-1])
+last_value = history["yield_t_ha"].iloc[-1]
 diff = pred - mean_yield
+pct = diff / mean_yield * 100 if mean_yield > 0 else None
+crop = item_label(item)
 
 with right:
-    section("Sonuç")
-    st.metric("Tahmini verim", f"{format_tr(pred, 2)} t/ha",
-              f"{'-' if diff < 0 else '+'}{format_tr(abs(diff), 2)} t/ha geçmiş ortalamaya göre")
-    pct = f"%{format_tr(abs(diff) / mean_yield * 100, 0)}" if mean_yield > 0 else ""
-    direction = "üstünde" if diff >= 0 else "altında"
-    st.markdown(
-        f'<p class="result-note">{country} / {item} için {history["Year"].min()}–{last_year} ortalaması '
-        f"<b>{format_tr(mean_yield, 2)} t/ha</b>, son gerçek değer <b>{format_tr(last_value, 2)} t/ha</b> "
-        f"({last_year}). Tahmin, geçmiş ortalamanın {pct} {direction}.</p>",
-        unsafe_allow_html=True)
+    with card("sonuc"):
+        if pct is None or abs(pct) < 0.5:
+            badge = pill("geçmiş ortalamayla aynı", None)
+            sentence = f"Bu tahmin, {first_year}–{last_year} ortalamasıyla ({format_tr(mean_yield, 2)} t/ha) hemen hemen aynı."
+        else:
+            word = "yüksek" if diff > 0 else "düşük"
+            badge = pill(f"%{format_tr(abs(pct), 0)} geçmiş ortalamaya göre", diff)
+            sentence = (f"Bu tahmin, {country} / {crop} için {first_year}–{last_year} ortalamasından "
+                        f"({format_tr(mean_yield, 2)} t/ha) %{format_tr(abs(pct), 0)} daha {word}.")
+        st.markdown(
+            f'<div class="hero-label">Tahmini verim · {country}, {crop}, {inputs["Year"]}</div>'
+            f'<div class="hero-value">{format_tr(pred, 2)}<span>t/ha</span></div>{badge}'
+            f'<p class="hero-note">{sentence}</p>'
+            f'<p class="hero-meta">Son gerçek değer: {format_tr(last_value, 2)} t/ha ({last_year}) · '
+            "t/ha = hektar başına ton</p>",
+            unsafe_allow_html=True)
 
     flags = extrapolation_flags(inputs, report["train_ranges"])
     year_max = int(report["train_ranges"]["Year"][1])
     if "Year" in flags and inputs["Year"] > year_max:
         # Eğitim sonrası yılları tahmin etmek projenin amacı (test dönemi 2010–2013); ayrı ve yumuşak not
         flags.remove("Year")
-        # Gerçek verinin olduğu test yıllarında kısa not; verinin bittiği yıldan sonra belirgin kutu
-        note = st.info if inputs["Year"] > int(df["Year"].max()) else st.caption
-        if model_name in ("knn", "tree", "random_forest"):
-            # Ağaçlar ve KNN eğitim aralığı dışına ekstrapolasyon yapamaz: 2009 sonrası tüm yıllar aynı sonucu verir
-            note(f"Modeller 1990–{year_max} verisiyle eğitildi. {MODEL_LABELS[model_name]} {year_max} sonrasına "
-                    f"ekstrapolasyon yapamaz; {year_max}'dan sonraki bütün yıllar (neredeyse) **aynı tahmini** verir. "
-                    "Yılın etkisini görmek için Lineer veya Polinom modeli seçin (trendi uzatırlar, ama genel "
-                    "isabetleri daha düşüktür).")
-        else:
-            note(f"Modeller 1990–{year_max} verisiyle eğitildi. {MODEL_LABELS[model_name]} yıl trendini "
-                    f"{year_max} sonrasına uzatır; uzak yıllarda bu tahmin belirsizdir.")
+        # Verinin bittiği yıldan (2013) sonrası için görünür not; test yıllarında (2010–2013) ana görünüm sade kalır
+        if inputs["Year"] > int(df["Year"].max()):
+            if model_name in ("knn", "tree", "random_forest"):
+                # Ağaçlar ve KNN eğitim aralığı dışına ekstrapolasyon yapamaz: 2009 sonrası tüm yıllar aynı sonucu verir
+                st.info(f"Model {year_max}'a kadarki verilerle öğrendi ve sonraki yılları birbirinden ayırt etmez: "
+                        f"{year_max} sonrasındaki her yıl için aynı tahmini verir. Yılın etkisini görmek için "
+                        "Gelişmiş bölümünden Lineer Regresyon'u seçebilirsiniz.")
+            else:
+                st.info(f"Model {year_max}'a kadarki eğilimi ileriye uzatır; yıl uzaklaştıkça tahmin belirsizleşir.")
     if flags:
         details = "\n".join(f"- {line}" for line in extrapolation_details(inputs, report["train_ranges"], flags))
-        st.warning("**Eğitim aralığı dışındaki girişler**\n\n" + details +
-                   "\n\nModel bu değerleri hiç görmedi; tahmin güvenilir olmayabilir. "
-                   "Ağaç tabanlı modeller aralık dışında sabit değer verir.")
+        st.warning("**Bazı değerler geçmiş verinin dışında**\n\n" + details +
+                   "\n\nModel bu kadar uç değerleri hiç görmedi; sonucu kaba bir yaklaşım olarak okuyun.")
 
-    section("Geçmiş verim ve tahmin")
-    points = pd.concat([
-        history[["Year", "yield_t_ha"]].assign(Seri="Gerçek verim"),
-        pd.DataFrame({"Year": [inputs["Year"]], "yield_t_ha": [pred], "Seri": ["Tahmin"]}),
-    ])
-    color = alt.Color("Seri:N", title=None, scale=alt.Scale(domain=["Gerçek verim", "Tahmin"], range=[ACCENT, SERIES[1]]))
-    x = alt.X("Year:Q", title="Yıl", scale=alt.Scale(zero=False), axis=alt.Axis(format="d"))
-    y = alt.Y("yield_t_ha:Q", title="Verim (t/ha)", axis=tr_axis())
-    tip = [alt.Tooltip("Year:Q", title="Yıl"), alt.Tooltip("yield_t_ha:Q", title="t/ha", format=".2f")]
-    line = alt.Chart(points[points["Seri"] == "Gerçek verim"]).mark_line(point=True).encode(x, y, color, tooltip=tip)
-    dot = alt.Chart(points[points["Seri"] == "Tahmin"]).mark_point(size=140, filled=True, shape="diamond").encode(
-        x, y, color, tooltip=tip)
-    st.altair_chart((line + dot).properties(height=300), width="stretch")
+    with card("gecmis", "Geçmiş verim ve tahmin"):
+        points = pd.concat([
+            history[["Year", "yield_t_ha"]].assign(Seri="Gerçek verim"),
+            pd.DataFrame({"Year": [inputs["Year"]], "yield_t_ha": [pred], "Seri": ["Tahmin"]}),
+        ])
+        series = ["Gerçek verim", "Tahmin", "Geçmiş ortalama"]
+        color = alt.Color("Seri:N", title=None, scale=alt.Scale(domain=series, range=[ACCENT, SLATE, NEUTRAL]))
+        x = alt.X("Year:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(format="d", tickCount=6))
+        y = alt.Y("yield_t_ha:Q", title="Verim (t/ha)", axis=tr_axis(tickCount=5))
+        tip = [alt.Tooltip("Year:Q", title="Yıl"), alt.Tooltip("yield_t_ha:Q", title="t/ha", format=".2f")]
+        mean_df = pd.DataFrame({"yield_t_ha": [mean_yield], "Seri": ["Geçmiş ortalama"]})
+        avg = alt.Chart(mean_df).mark_rule(strokeDash=[5, 4], strokeWidth=1.5).encode(y=y, color=color)
+        line = alt.Chart(points[points["Seri"] == "Gerçek verim"]).mark_line(
+            point=alt.OverlayMarkDef(size=22)).encode(x, y, color, tooltip=tip)
+        dot = alt.Chart(points[points["Seri"] == "Tahmin"]).mark_point(
+            size=170, filled=True, shape="diamond", opacity=1).encode(x, y, color, tooltip=tip)
+        st.altair_chart((avg + line + dot).properties(height=280), width="stretch")
+
+with st.expander("Teknik detaylar"):
+    tuned = {m["model"]: m for m in report["models"] if m["variant"] == "tuned"}
+    y0, y1 = report["test_years"]
+    tech_label("Model ve doğruluk")
+    if model_name in tuned:
+        m = tuned[model_name]
+        st.markdown(f"Seçilen model **{MODEL_LABELS[model_name]}**. {y0}–{y1} test yıllarında tahminler gerçek "
+                    f"verimden ortalama **{format_tr(m['mae'], 2)} t/ha** saptı (R² {format_tr(m['r2'], 3)}).")
+    st.markdown(f"Modeller {int(report['train_ranges']['Year'][0])}–{y0 - 1} verisiyle eğitildi ve hiç görmedikleri "
+                f"{y0}–{y1} yıllarında sınandı. Ayrıntılar Model karşılaştırma sayfasında.")
+    tech_label("Yıl etkisi")
+    st.markdown(f"Karar ağacı, Random Forest ve KNN eğitim yıllarının ({year_max}'a kadar) ötesine eğilim uzatmaz; "
+                f"{year_max} sonrasındaki tüm yıllar için aynı tahmini verir. Lineer ve polinom model eğilimi uzatır.")
+    tech_label("Uç değer kontrolü")
+    st.markdown("Girilen sayılar eğitim verisindeki en küçük ve en büyük değerlerle karşılaştırılır; dışında "
+                "kalanlar uyarı olarak gösterilir. Verim negatif olamayacağı için tahmin en az 0'dır.")

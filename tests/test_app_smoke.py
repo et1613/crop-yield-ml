@@ -56,15 +56,15 @@ needs_artifacts = pytest.mark.skipif(not READY, reason="veri veya model dosyalar
 @needs_artifacts
 def test_prediction_page_warns_for_out_of_range_inputs():
     at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
-    temp = next(n for n in at.number_input if n.label.startswith("Ortalama sıcaklık"))
+    temp = next(n for n in at.number_input if n.label.startswith("Sıcaklık"))
     year = next(n for n in at.number_input if n.label == "Yıl")
     temp.set_value(40.0)
     year.set_value(2030)
     at.run()
     assert not at.exception, at.exception
-    assert any("Eğitim aralığı dışındaki" in w.value for w in at.warning)
+    assert any("geçmiş verinin dışında" in w.value for w in at.warning)
     assert any("2009" in i.value for i in at.info)  # 2030 için eğitim sonrası yıl notu
-    assert "t/ha" in at.metric[0].value
+    assert any("hero-value" in m.value and "t/ha" in m.value for m in at.markdown)  # sonuç kartı
 
 
 @needs_artifacts
@@ -105,4 +105,20 @@ def test_comparison_page_figures_exist_and_params_in_expander():
         assert (FIGURES_DIR / f"{stem}.png").exists(), stem
     at = AppTest.from_file(str(ROOT / "app/pages/3_Model_Karşılaştırma.py"), default_timeout=120).run()
     assert not at.exception, at.exception
-    assert any("hiperparametre" in e.label.lower() for e in at.expander)
+    # Teknik ayrıntılar (hiperparametreler, ayrım karşılaştırması) tek bir kapalı bölümde
+    tech = [e for e in at.expander if e.label == "Teknik detaylar"]
+    assert len(tech) == 1
+    assert any("hiperparametre" in m.value.lower() for m in tech[0].markdown)
+
+
+@needs_artifacts
+@pytest.mark.parametrize("page", PAGES)
+def test_main_view_has_no_developer_jargon(page):
+    """Ana görünümde (Teknik detaylar dışında) ham parametre adları ve dosya yolları görünmez."""
+    at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
+    assert not at.exception, at.exception
+    tech_ids = {id(m) for e in at.expander if e.label == "Teknik detaylar" for m in e.markdown}
+    main_text = " ".join(m.value for m in at.markdown if id(m) not in tech_ids)
+    for word in ("n_neighbors", "regressor__", "log1p", "OneHotEncoder", "metrics.json", ".joblib", "RMSE"):
+        assert word not in main_text, (page, word)
+    assert len([e for e in at.expander if e.label == "Teknik detaylar"]) == 1

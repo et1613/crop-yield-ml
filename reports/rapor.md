@@ -338,23 +338,24 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 - Dosya eksikse sayfa çökmez, ne yapılması gerektiğini açıklayan bir hata mesajı gösterir. Bozuk `metrics.json`, eksik anahtar ve okunamayan (ör. farklı sklearn sürümüyle kaydedilmiş) model dosyası da aynı mesajı verir. En iyi model dışındaki bozuk bir model dosyası atlanır.
 - **Önbellek:** Veri `st.cache_data` ile (her sayfaya kopya verilir, sayfa tabloyu değiştirse de önbellek bozulmaz), modeller `st.cache_resource` ile (tek kopya, sayfalar sadece okur) tutulur. Önbellek anahtarında model dosyalarının boyutu ve değişme zamanı var: model yeniden eğitilince uygulama eski modeli göstermez. (İlk sürümde anahtar yoktu; eksik dosyayla açılan bir oturumdaki "model yok" sonucu, dosyalar gelse bile önbellekte kalıyordu. Test eklenerek düzeltildi.)
 - **Girdi güvenliği:** Ürün listesi seçilen ülkenin verisiyle sınırlı; tahmin 0'da kırpılır; eğitimde görülmemiş ülke one-hot kodlamada sıfır vektöre düşer (`handle_unknown="ignore"`), uygulama çökmez.
+- **Arayüz tasarımı:** Uygulama teknik bilgisi olmayan bir kullanıcı için tasarlandı. Her sayfa önce sade bir sonuç gösterir: beyaz kartlar, büyük tahmin değeri, geçmiş ortalamaya göre yeşil (artış) veya kil rengi (düşüş) etiket ve tek cümlelik Türkçe özet. Kehribar renk yalnızca uyarılarda kullanılır. Model seçimi "Gelişmiş: Model seçimi" bölümünde, varsayılanı en iyi modeldir. Hiperparametreler, varsayılan/optimize karşılaştırması, CV ve ayrım tabloları ve analiz grafikleri her sayfanın en altındaki kapalı **Teknik detaylar** bölümündedir. Ürün adları Türkçe gösterilir (veri değişmez); bir test, ana görünümde ham parametre adı, dosya yolu veya RMSE gibi terimler olmadığını denetler.
 
 | Sayfa | İçerik |
 |---|---|
-| **Tahmin** | Ülke ve ürün seçilince form verideki son yılın değerleriyle dolar. Kullanıcı model seçer (en iyi model ⭐ ile işaretli) ve tahmini, geçmiş ortalamayı, son gerçek değeri ve geçmiş verim grafiğini görür. Eğitim aralığı dışındaki girişlerde uyarı çıkar. |
-| **İklim Senaryosu** | Sıcaklık varsayılan olarak −1 ile +3 °C arasında (en fazla −3 / +5 °C) değiştirilir, tahmini verim eğrisi çizilir. Bugünkü sıcaklık kesikli çizgiyle, eğitim aralığı dışındaki bölge soluk kehribar renkle işaretlenir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı); KNN seçilirse eğrinin neden düz olduğu açıklanır. |
-| **Model Karşılaştırma** | Metrik tablosu, en iyi parametreler, rastgele ve zamansal ayrım karşılaştırması, ürün bazında hata ve analiz grafikleri (tahmin-gerçek, hatalar, öznitelik önemi, doğrulama eğrileri, derinlik 3'lük ağaç, aralık dışı davranış). |
-| **Veri Keşfi** | Ülke bazında ürün trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri, veri sınırları (pestisit ülke toplamı, yağış sabit, veri 2013'te bitiyor), Türkçe kolon adlı ham veri. |
+| **Tahmin** | Ülke ve ürün seçilince form verideki son yılın değerleriyle dolar. Sonuç kartında tahmini verim, geçmiş ortalamaya göre yüzde fark ve son gerçek değer; grafikte geçmiş verim, ortalama çizgisi ve tahmin noktası görünür. Geçmiş verinin dışındaki girişlerde uyarı çıkar; 2013 sonrası yıllarda modelin yıl etkisini nasıl ele aldığı açıklanır. |
+| **İklim Senaryosu** | Sıcaklık varsayılan olarak −1 ile +3 °C arasında (en fazla −3 / +5 °C) değiştirilir. Üstte tek cümlelik özet (ör. "sıcaklık +3 °C değişirse tahmini verim %15 artıyor"), bugünkü, senaryo ve en yüksek tahmin kutuları; grafikte bugünkü sıcaklık kesikli çizgiyle, geçmiş veride görülmemiş sıcaklıklar soluk kehribar alanla işaretlenir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı); KNN seçilirse eğrinin neden düz olduğu açıklanır. |
+| **Model Karşılaştırma** | Önce özet: en isabetli model ve diğerlerinin t/ha cinsinden ortalama sapması (çubuk grafik ve sade tablo), ürün bazında sapma. Teknik detaylarda: tüm metrikler (R², MAE, RMSE, CV RMSE, süre), varsayılan/optimize grafiği, okunur hiperparametreler, rastgele ve zamansal ayrım ve analiz grafikleri (tahmin-gerçek, hatalar, öznitelik önemi, doğrulama eğrileri, derinlik 3'lük ağaç, aralık dışı davranış). |
+| **Veri Keşfi** | Ülke ve ürün seçimi; son yıl verimi, dünya ortalaması ve fark kutuları; seçilen ürün için ülke ile dünya ortalaması, ülkedeki tüm ürünler, sıcaklık ve pestisit grafikleri. Veri sınırları kısa bir dipnotta (veri 2013'te biter, pestisit ülke toplamı, yağış uzun dönem ortalaması); ayrıntılı liste ve Türkçe kolon adlı ham veri Teknik detaylarda. |
 
 | | |
 |---|---|
 | ![Tahmin sayfası](figures/app_tahmin.png) | ![İklim senaryosu](figures/app_iklim_senaryosu.png) |
 | ![Model karşılaştırma](figures/app_model_karsilastirma.png) | ![Veri keşfi](figures/app_veri_kesfi.png) |
 
-İlk ekran görüntüsünde Türkiye/Buğday için 40 °C girildi. Sıcaklık eğitim aralığının (1,9–30,3 °C) dışında olduğu için uygulama uyarı veriyor.
+Ekran görüntüleri varsayılan açılışı (Türkiye / Buğday) gösterir. Tahmin sayfasında örneğin 40 °C girilirse, sıcaklık geçmiş verinin (1,9–30,3 °C) dışında kaldığı için uygulama uyarı verir.
 
 **Yazılım kalitesi:**
-- 143 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları, 4 sayfanın smoke testi ve eksik dosya / aralık dışı giriş senaryoları.
+- 152 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları, 4 sayfanın smoke testi, eksik dosya / aralık dışı giriş senaryoları ve ana görünümde teknik terim olmaması.
 - Kod, test önce yazılarak (TDD) geliştirildi.
 
 ## 8. Kısıtlar, sonuç ve gelecek çalışmalar

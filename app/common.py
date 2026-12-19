@@ -1,8 +1,8 @@
 """Sayfaların ortak Streamlit parçaları: önbellekli veri/model yükleme ve seçim kutuları."""
 import streamlit as st
 
-from app.utils import (MODEL_LABELS, artifacts_signature, country_fallback_note, default_country, items_for_country,
-                       load_artifacts)
+from app.utils import (MODEL_LABELS, artifacts_signature, country_fallback_note, default_country, item_label,
+                       items_by_turkish_name, items_for_country, load_artifacts)
 from src.config import MODELS_DIR, REPORTS_DIR
 from src.data import load_clean
 
@@ -42,13 +42,13 @@ def require_artifacts():
     return artifacts
 
 
-def country_item_selectors(df, key: str):
-    """Ülke ve ürün seçimi. Ürün listesi seçilen ülkenin verisiyle sınırlıdır."""
+def country_item_selectors(df, key: str, item_label_text: str = "Ürün"):
+    """Ülke ve ürün seçimi. Ürün listesi seçilen ülkenin verisiyle sınırlıdır; ürünler Türkçe adıyla görünür."""
     countries = sorted(df["Area"].unique())
     col1, col2 = st.columns(2)
     country = col1.selectbox("Ülke", countries, index=countries.index(default_country(df)), key=f"{key}_country")
-    items = items_for_country(df, country)
-    item = col2.selectbox("Ürün", items, key=f"{key}_item")
+    items = items_by_turkish_name(items_for_country(df, country))
+    item = col2.selectbox(item_label_text, items, key=f"{key}_item", format_func=item_label)
     if note := country_fallback_note(df):
         st.caption(note)
     return country, item
@@ -60,13 +60,17 @@ def model_selector(models: dict, report: dict, key: str, default: str | None = N
     best = report["best_model"]
     name = st.selectbox(
         "Tahmin modeli", names, index=names.index(default or best), key=f"{key}_model",
-        format_func=lambda n: MODEL_LABELS[n] + (" · en iyi test skoru" if n == best else ""),
+        format_func=lambda n: MODEL_LABELS[n] + (" · en isabetli" if n == best else ""),
     )
     return name, models[name]
 
 
-def year_line_chart(frame, y_title: str, height: int = 300):
-    """Yıl indeksli (geniş) tabloyu çizgi grafiği olarak çizer; yıllar binlik ayraçsız (1990) görünür."""
+def year_line_chart(frame, y_title: str, height: int = 300, colors: dict | None = None,
+                    dashed: tuple = (), legend_columns: int | None = None):
+    """Yıl indeksli (geniş) tabloyu çizgi grafiği olarak çizer; yıllar binlik ayraçsız (1990) görünür.
+
+    colors: seri adı → renk (verilmezse ortak palet); dashed: kesikli çizilecek referans seriler.
+    """
     import altair as alt
     import pandas as pd
 
@@ -75,10 +79,18 @@ def year_line_chart(frame, y_title: str, height: int = 300):
     data = pd.DataFrame(frame)
     data.index.name = "Year"
     long = data.reset_index().melt("Year", var_name="Seri", value_name="Değer").dropna()
-    chart = alt.Chart(long).mark_line(point=True).encode(
-        x=alt.X("Year:Q", title="Yıl", scale=alt.Scale(zero=False), axis=alt.Axis(format="d")),
-        y=alt.Y("Değer:Q", title=y_title, axis=tr_axis()),
-        color=alt.Color("Seri:N", title=None, legend=alt.Legend(orient="bottom") if data.shape[1] > 1 else None),
-        tooltip=["Year:Q", "Seri:N", alt.Tooltip("Değer:Q", format=".2f")],
+    names = list(data.columns)
+    scale = alt.Scale(domain=names, range=[colors[n] for n in names]) if colors else alt.Scale(domain=names)
+    multi = len(names) > 1
+    legend = (alt.Legend(orient="bottom", **({"columns": legend_columns} if legend_columns else {}))
+              if multi else None)
+    chart = alt.Chart(long).mark_line(point=alt.OverlayMarkDef(size=22)).encode(
+        x=alt.X("Year:Q", title=None, scale=alt.Scale(zero=False, nice=False), axis=alt.Axis(format="d", tickCount=6)),
+        y=alt.Y("Değer:Q", title=y_title, axis=tr_axis(tickCount=5), scale=alt.Scale(zero=False)),
+        color=alt.Color("Seri:N", title=None, scale=scale, legend=legend),
+        strokeDash=alt.condition(alt.FieldOneOfPredicate("Seri", list(dashed) or ["__yok__"]),
+                                 alt.value([5, 4]), alt.value([1, 0])),
+        tooltip=[alt.Tooltip("Year:Q", title="Yıl"), alt.Tooltip("Seri:N", title="Seri"),
+                 alt.Tooltip("Değer:Q", title=y_title, format=".2f")],
     ).properties(height=height)
     st.altair_chart(chart, width="stretch")

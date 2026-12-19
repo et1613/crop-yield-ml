@@ -144,8 +144,8 @@ def test_extrapolation_details_lists_value_and_range():
 
     ranges = {"avg_temp": [1.88, 30.32], "pesticides_tonnes": [0.04, 335742.0]}
     lines = extrapolation_details({"avg_temp": 40.0, "pesticides_tonnes": 0.0}, ranges, ["avg_temp", "pesticides_tonnes"])
-    assert lines[0] == "Ortalama sıcaklık: 40,0 °C (eğitim aralığı 1,9–30,3 °C)"
-    assert lines[1] == "Pestisit: 0 ton (eğitim aralığı 0,04–335.742 ton)"
+    assert lines[0] == "Ortalama sıcaklık: 40,0 °C (geçmiş veride 1,9–30,3 °C)"
+    assert lines[1] == "Pestisit: 0 ton (geçmiş veride 0,04–335.742 ton)"
 
 
 def test_scenario_summary_best_and_worst():
@@ -277,3 +277,47 @@ def test_real_pipeline_handles_unseen_country(toy_df):
     model = make_pipeline("tree", n_clusters=2).fit(df[FEATURES], df["yield_t_ha"])
     pred = predict_yield(model, _inputs(Area="Atlantis", Item="Wheat"))
     assert np.isfinite(pred) and pred >= 0
+
+
+# --- Arayüz metin yardımcıları ------------------------------------------------------------------
+def test_item_label_translates_known_crops_and_keeps_unknown():
+    from app.utils import item_label
+
+    assert item_label("Wheat") == "Buğday"
+    assert item_label("Rice, paddy") == "Çeltik"
+    assert item_label("Quinoa") == "Quinoa"  # sözlükte yoksa ham ad
+
+
+def test_every_crop_in_data_has_turkish_label():
+    from app.utils import ITEM_LABELS
+    from src.config import CLEAN_CSV, RAW_CSV
+
+    if not (CLEAN_CSV.exists() or RAW_CSV.exists()):
+        pytest.skip("veri yok")
+    from src.data import load_clean
+
+    assert set(load_clean()["Item"].unique()) <= set(ITEM_LABELS)
+
+
+def test_format_params_is_readable_turkish():
+    from app.utils import format_params
+
+    text = format_params({"n_neighbors": 2, "p": 1, "weights": "distance"})
+    assert text == "komşu sayısı 2 · uzaklık Manhattan · ağırlık uzaklığa göre"
+    assert format_params({"max_depth": None, "alpha": 0.01}) == "en fazla derinlik sınırsız · Ridge cezası (α) 0,01"
+    assert format_params({}) == "—"
+    assert "regressor__" not in format_params({"regressor__model__n_neighbors": 3})
+
+
+def test_signed_pct_puts_percent_before_number():
+    from app.utils import signed_pct
+
+    assert signed_pct(3.24) == "+%3,2"
+    assert signed_pct(-40.1, 0) == "-%40"
+
+
+def test_items_sorted_by_turkish_alphabet():
+    from app.utils import items_by_turkish_name
+
+    assert items_by_turkish_name(["Wheat", "Rice, paddy", "Cassava", "Sweet potatoes", "Sorghum"]) == [
+        "Wheat", "Rice, paddy", "Cassava", "Sorghum", "Sweet potatoes"]  # Buğday, Çeltik, Manyok, Sorgum, Tatlı patates

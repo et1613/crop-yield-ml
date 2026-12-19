@@ -142,7 +142,7 @@ def extrapolation_details(inputs: dict, train_ranges: dict, flags: list[str]) ->
         u = f" {unit}" if unit else ""
         lo_dec = 2 if 0 < abs(lo) < 1 else dec  # 0,04 gibi küçük sınırlar 0'a yuvarlanmasın
         lines.append(f"{label}: {format_tr(inputs[col], dec, group)}{u} "
-                     f"(eğitim aralığı {format_tr(lo, lo_dec, group)}–{format_tr(hi, dec, group)}{u})")
+                     f"(geçmiş veride {format_tr(lo, lo_dec, group)}–{format_tr(hi, dec, group)}{u})")
     return lines
 
 
@@ -158,3 +158,58 @@ def scenario_summary(curve: pd.DataFrame, now: float) -> dict:
             "best_pct": pct(float(best["yield_t_ha"])),
             "worst_delta": float(worst["delta_temp"]), "worst_yield": float(worst["yield_t_ha"]),
             "worst_pct": pct(float(worst["yield_t_ha"]))}
+
+
+def signed_pct(x: float, decimals: int = 1) -> str:
+    """İşaretli Türkçe yüzde: +%3,2 / -%40 (yüzde işareti sayıdan önce)."""
+    return f"{'-' if x < 0 else '+'}%{format_tr(abs(x), decimals)}"
+
+
+# Veri setindeki (FAO) İngilizce ürün adlarının arayüzde görünen Türkçe karşılıkları; veri değişmez
+ITEM_LABELS = {
+    "Cassava": "Manyok", "Maize": "Mısır", "Plantains and others": "Plantain muzu",
+    "Potatoes": "Patates", "Rice, paddy": "Çeltik", "Sorghum": "Sorgum", "Soybeans": "Soya fasulyesi",
+    "Sweet potatoes": "Tatlı patates", "Wheat": "Buğday", "Yams": "Yam",
+}
+
+
+def item_label(item: str) -> str:
+    """Ürünün Türkçe adı; sözlükte yoksa ham ad."""
+    return ITEM_LABELS.get(item, item)
+
+
+# Hiperparametrelerin okunur adları ve değerleri (Teknik detaylar tablosu için)
+_PARAM_NAMES = {
+    "n_neighbors": "komşu sayısı", "p": "uzaklık", "weights": "ağırlık", "n_estimators": "ağaç sayısı",
+    "max_depth": "en fazla derinlik", "min_samples_leaf": "yapraktaki en az örnek",
+    "min_samples_split": "bölme için en az örnek", "max_features": "denenen öznitelik oranı",
+    "alpha": "Ridge cezası (α)", "degree": "polinom derecesi", "fit_intercept": "sabit terim",
+}
+_PARAM_VALUES = {("p", 1): "Manhattan", ("p", 2): "Öklid", ("weights", "distance"): "uzaklığa göre",
+                 ("weights", "uniform"): "eşit", ("fit_intercept", True): "var", ("fit_intercept", False): "yok"}
+
+
+def format_params(params: dict) -> str:
+    """{'n_neighbors': 2, 'p': 1} → 'komşu sayısı 2 · uzaklık Manhattan'. Pipeline önekleri atılır."""
+    parts = []
+    for key, value in params.items():
+        key = key.rsplit("__", 1)[-1]
+        if value is None:
+            shown = "sınırsız"
+        elif (key, value) in _PARAM_VALUES and not isinstance(value, float):
+            shown = _PARAM_VALUES[(key, value)]
+        elif isinstance(value, float):
+            shown = format_tr(value, 2, grouping=False).rstrip("0").rstrip(",")
+        else:
+            shown = str(value)
+        parts.append(f"{_PARAM_NAMES.get(key, key)} {shown}")
+    return " · ".join(parts) or "—"
+
+
+_TR_ORDER = str.maketrans({"Ç": "C\x7f", "ç": "c\x7f", "Ğ": "G\x7f", "ğ": "g\x7f", "İ": "I\x7f", "ı": "h\x7f",
+                           "Ö": "O\x7f", "ö": "o\x7f", "Ş": "S\x7f", "ş": "s\x7f", "Ü": "U\x7f", "ü": "u\x7f"})
+
+
+def items_by_turkish_name(items) -> list[str]:
+    """Ürünleri Türkçe adlarının alfabetik sırasına dizer (Ç, C'den sonra; Ş, S'den sonra gelir)."""
+    return sorted(items, key=lambda i: item_label(i).lower().translate(_TR_ORDER))
