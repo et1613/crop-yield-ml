@@ -3,12 +3,12 @@ import streamlit as st
 
 from app.utils import MODEL_LABELS, default_country, items_for_country, load_artifacts
 from src.config import MODELS_DIR, REPORTS_DIR
-from src.data import clean, load_raw
+from src.data import load_clean
 
 
 @st.cache_data(show_spinner="Veri yükleniyor...")
 def get_data():
-    return clean(load_raw())
+    return load_clean()
 
 
 @st.cache_resource(show_spinner="Modeller yükleniyor...")
@@ -21,7 +21,7 @@ def require_data():
     try:
         return get_data()
     except FileNotFoundError:
-        st.error("Veri bulunamadı. Kaggle'dan indirip `data/raw/yield_df.csv` olarak kaydedin (README).")
+        st.error("Veri bulunamadı. Kaggle'dan indirip `data/raw/yield_df.csv` olarak kaydedin ya da `data/processed/yield_clean.csv` dosyasının repoda olduğundan emin olun (README).")
         st.stop()
 
 

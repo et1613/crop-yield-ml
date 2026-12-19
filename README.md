@@ -43,6 +43,8 @@ Ham veri boyutu ve lisansı nedeniyle repoda yok.
 1. [Kaggle sayfasından](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset) ZIP'i indirin (Kaggle hesabı gerekir).
 2. İçeriği `data/raw/` klasörüne açın. `data/raw/yield_df.csv` dosyası bulunmalı.
 
+Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham veri yoksa repodaki temizlenmiş veriyi (`data/processed/yield_clean.csv`, 13.130 satır, ≈ 0,8 MB) okur. Bu dosyayı `python -m src.train` her çalıştığında yeniden yazar.
+
 ## Kullanım
 
 ```powershell
@@ -69,6 +71,15 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/02_modelleme.ipynb
 | Model Karşılaştırma | Metrikler, en iyi parametreler, rastgele ve zamansal ayrım, ürün bazında hata, grafikler |
 | Veri Keşfi | Ülke trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri |
 
+## Yayınlama (Streamlit Community Cloud)
+
+1. [share.streamlit.io](https://share.streamlit.io) adresine GitHub hesabıyla giriş yapın.
+2. **Create app** → repo `crop-yield-ml`, dal `main`, ana dosya `app/Tahmin.py`.
+3. **Advanced settings** bölümünde Python sürümü olarak listedeki en yeni sürümü seçin (modeller scikit-learn 1.10 ile kaydedildi; `requirements.txt` aynı sürümleri kurar).
+4. **Deploy**. Kurulum birkaç dakika sürer, ardından `….streamlit.app` adresli bir link oluşur.
+
+Bulutta Random Forest dosyası olmadığı için iklim senaryosu Karar Ağacı ile açılır; diğer her şey yereldekiyle aynıdır.
+
 ## Yöntem özeti
 
 - **Ön işleme:**
@@ -86,6 +97,7 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/02_modelleme.ipynb
 crop-yield-ml/
 ├── app/                 # Streamlit uygulaması (Tahmin.py + pages/)
 ├── data/raw/            # Kaggle verisi (repoda yok)
+├── data/processed/      # temizlenmiş veri (uygulama için, repoda)
 ├── docs/                # tasarım dokümanı ve uygulama planı
 ├── models/              # eğitilmiş modeller (.joblib)
 ├── notebooks/           # 01_eda, 02_modelleme

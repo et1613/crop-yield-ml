@@ -1,6 +1,7 @@
 .venv/
 data/raw/
-data/processed/
+data/processed/*
+!data/processed/yield_clean.csv
 __pycache__/
 .ipynb_checkpoints/
 .pytest_cache/

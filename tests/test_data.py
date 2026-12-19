@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 from src.data import clean, data_checks, random_split, temporal_split
@@ -54,3 +55,28 @@ def test_data_checks_flags(toy_df):
     checks = data_checks(toy_df)
     assert checks["n_exact_duplicates"] >= 1
     assert checks["n_key_duplicates"] >= 1
+
+
+def test_load_clean_prefers_raw(toy_df, tmp_path):
+    from src.data import load_clean
+
+    raw = tmp_path / "raw.csv"
+    toy_df.to_csv(raw, index=False)
+    out = load_clean(raw, tmp_path / "yok.csv")
+    pd.testing.assert_frame_equal(out, clean(toy_df))
+
+
+def test_load_clean_falls_back_to_exported_csv(toy_df, tmp_path):
+    from src.data import export_clean, load_clean
+
+    clean_csv = tmp_path / "processed" / "yield_clean.csv"
+    export_clean(clean(toy_df), clean_csv)
+    out = load_clean(tmp_path / "yok.csv", clean_csv)
+    pd.testing.assert_frame_equal(out, clean(toy_df))
+
+
+def test_load_clean_missing_both_raises(tmp_path):
+    from src.data import load_clean
+
+    with pytest.raises(FileNotFoundError):
+        load_clean(tmp_path / "a.csv", tmp_path / "b.csv")

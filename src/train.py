@@ -120,7 +120,7 @@ def train_all(df: pd.DataFrame, quick: bool = False, n_clusters: int = N_CLUSTER
 
 
 def main(argv: list[str] | None = None) -> dict:
-    from src.data import clean, load_raw, temporal_split
+    from src.data import clean, export_clean, load_raw, temporal_split
 
     parser = argparse.ArgumentParser(description="Modelleri eğitir ve models/ klasörüne kaydeder.")
     parser.add_argument("--quick", action="store_true", help="küçük ızgaralarla hızlı deneme")
@@ -131,6 +131,7 @@ def main(argv: list[str] | None = None) -> dict:
     from src.evaluate import write_report
 
     df = clean(load_raw())
+    export_clean(df)  # uygulamanın ham veri olmadan da çalışması için temiz veriyi kaydeder
     train, test = temporal_split(df)
     start = time.perf_counter()
     results = train_all(train, quick=args.quick, n_iter=args.n_iter)

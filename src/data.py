@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from src.config import RANDOM_STATE, RAW_CSV, RAW_TARGET, TARGET, TEST_START_YEAR
+from src.config import CLEAN_CSV, RANDOM_STATE, RAW_CSV, RAW_TARGET, TARGET, TEST_START_YEAR
 
 KEYS = ["Area", "Item", "Year"]
 
@@ -30,6 +30,25 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     out = out.groupby(KEYS, as_index=False).agg(agg)
     out[TARGET] = out[RAW_TARGET] / 10000
     return out.sort_values(["Year", "Area", "Item"]).reset_index(drop=True)
+
+
+def export_clean(df: pd.DataFrame, path: Path = CLEAN_CSV) -> Path:
+    """Temizlenmiş veriyi CSV olarak kaydeder (repoya konur, ham veri lisansı/boyutu yüzünden)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(path, index=False)
+    return path
+
+
+def load_clean(raw_path: Path = RAW_CSV, clean_path: Path = CLEAN_CSV) -> pd.DataFrame:
+    """Temiz veriyi döndürür: ham veri varsa onu temizler, yoksa kaydedilmiş temiz CSV'yi okur."""
+    if Path(raw_path).exists():
+        return clean(load_raw(raw_path))
+    if Path(clean_path).exists():
+        return pd.read_csv(clean_path)
+    raise FileNotFoundError(
+        f"Ne {raw_path} ne de {clean_path} bulundu. Veriyi Kaggle'dan indirip data/raw/ klasörüne açın (README)."
+    )
 
 
 def temporal_split(df: pd.DataFrame, test_start: int = TEST_START_YEAR) -> tuple[pd.DataFrame, pd.DataFrame]:

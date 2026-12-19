@@ -3,6 +3,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW_CSV = ROOT / "data" / "raw" / "yield_df.csv"
+# Temizlenmiş veri (13.130 satır); ham veri olmayan ortamlarda (ör. Streamlit Cloud) uygulama bunu okur
+CLEAN_CSV = ROOT / "data" / "processed" / "yield_clean.csv"
 MODELS_DIR = ROOT / "models"
 REPORTS_DIR = ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"

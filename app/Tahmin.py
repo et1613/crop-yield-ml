@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
-from app.utils import COLUMN_LABELS, default_inputs, extrapolation_flags, predict_yield
+from app.utils import COLUMN_LABELS, MODEL_LABELS, default_inputs, extrapolation_flags, predict_yield
 
 st.set_page_config(page_title="Ürün Verimi Tahmini", page_icon="🌾", layout="wide")
 st.title("🌾 Ürün Verimi Tahmini")
@@ -59,8 +59,15 @@ year_max = int(report["train_ranges"]["Year"][1])
 if "Year" in flags and inputs["Year"] > year_max:
     # Eğitim sonrası yılları tahmin etmek projenin amacı (test dönemi 2010–2013); ayrı ve yumuşak not
     flags.remove("Year")
-    st.caption(f"ℹ️ Modeller 1990–{year_max} verisiyle eğitildi; {year_max} sonrası yıllar için yapılan tahmin "
-               "geleceğe yönelik tahmindir. Uzak yıllarda model artan verim trendini tam yakalayamayabilir.")
+    if model_name in ("knn", "tree", "random_forest"):
+        # Ağaçlar ve KNN eğitim aralığı dışına ekstrapolasyon yapamaz: 2009 sonrası tüm yıllar aynı sonucu verir
+        st.info(f"ℹ️ Modeller 1990–{year_max} verisiyle eğitildi. **{MODEL_LABELS[model_name]}** {year_max} sonrasına "
+                f"ekstrapolasyon yapamaz, bu yüzden {year_max}'dan sonraki bütün yıllar (neredeyse) **aynı tahmini** "
+                "verir: ağaçta 2010 ile 2030 aynı yaprağa düşer, KNN'de en yakın komşular değişmez. Yılın etkisini "
+                "görmek için Lineer veya Polinom modeli seçin; bu modeller trendi uzatır ama genel isabetleri daha düşüktür.")
+    else:
+        st.info(f"ℹ️ Modeller 1990–{year_max} verisiyle eğitildi. **{MODEL_LABELS[model_name]}** yıl trendini "
+                f"{year_max} sonrasına uzatır; uzak yıllarda bu tahmin belirsizdir.")
 if flags:
     st.warning("⚠️ Şu girişler eğitim verisinin aralığı dışında: "
                + ", ".join(COLUMN_LABELS[f] for f in flags)
