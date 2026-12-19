@@ -8,7 +8,7 @@ import streamlit as st
 
 from app.common import require_data, year_line_chart
 from app.style import section, setup_page, sidebar_scope
-from app.utils import country_fallback_note, default_country, format_tr, items_for_country
+from app.utils import COLUMN_LABELS, country_fallback_note, default_country, format_tr, items_for_country
 
 setup_page("Veri Keşfi", "Veri keşfi",
            "Bir ülkenin ürün verimlerini zaman içinde ve dünya ortalamasıyla karşılaştırır.")
@@ -61,7 +61,11 @@ st.info(
     "- **Sıcaklık** büyük ülkelerde birden çok istasyondan geldiği için aynı ülke-ürün-yıl için ortalaması alındı; "
     "ülke ortalaması bölgesel farkları gizler.\n"
     "- **Kapsam:** 1990–2013 (2003 yok). Sudan yalnızca 2012–2013'te var, eğitimde hiç görülmedi.\n"
+    "- **Güncellik:** Veri 2013'te biter. Bugünkü verimler, özellikle tarımı hızla gelişen ülkelerde, grafiktekinden "
+    "yüksek olabilir; tahminler bu dönemin ilişkilerine dayanır.\n"
     "- **Kaynak:** FAO (verim, pestisit) ve Dünya Bankası (yağış, sıcaklık), Kaggle derlemesi.")
 
 with st.expander("Ham veriyi göster"):
-    st.dataframe(sub, width="stretch", hide_index=True)
+    raw_labels = {"Area": "Ülke", "Item": "Ürün", "yield_t_ha": "Verim (t/ha)", **COLUMN_LABELS}
+    st.dataframe(sub.drop(columns=["hg/ha_yield"], errors="ignore").rename(columns=raw_labels),
+                 width="stretch", hide_index=True)

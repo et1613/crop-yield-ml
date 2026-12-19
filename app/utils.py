@@ -10,19 +10,44 @@ from src.config import COLUMN_LABELS, MODEL_LABELS, NUM_COLS  # noqa: F401 (sayf
 from src.train import FEATURES, MODEL_NAMES
 
 DEFAULT_COUNTRY = "Turkey"
+# Sayfaların okuduğu metrics.json anahtarları; biri eksikse rapor eski/bozuk sayılır
+REPORT_KEYS = ("best_model", "test_years", "models", "split_comparison", "per_item", "train_ranges")
+
+
+def artifacts_signature(models_dir: Path, report_path: Path) -> tuple:
+    """Model dosyaları ve metrics.json'un (ad, boyut, değişme zamanı) listesi.
+
+    Önbellek anahtarına eklenir: model yeniden eğitilince uygulama eski modelleri göstermeye devam etmez.
+    """
+    files = sorted(Path(models_dir).glob("*.joblib")) + [Path(report_path)]
+    return tuple((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in files if f.exists())
+
+
+def _load_model(path: Path):
+    """Model dosyasını yükler; bozuk veya uyumsuz (ör. farklı sklearn sürümü) dosyada None döner."""
+    try:
+        return joblib.load(path)
+    except Exception:  # noqa: BLE001 - kullanıcıya çökme yerine anlaşılır mesaj göstermek için
+        return None
 
 
 def load_artifacts(models_dir: Path, report_path: Path) -> tuple[dict, dict] | None:
     """Eğitilmiş modelleri ve metrics.json'u yükler.
 
-    metrics.json veya en iyi modelin dosyası yoksa None döner (sayfa uyarı gösterir).
-    Diğer model dosyalarından eksik olan atlanır: Random Forest dosyası (≈ 96 MB) GitHub'a
+    metrics.json yoksa, okunamıyorsa, gerekli anahtarlardan biri eksikse veya en iyi modelin dosyası
+    yoksa/okunamıyorsa None döner (sayfa uyarı gösterir).
+    Diğer model dosyalarından eksik veya bozuk olan atlanır: Random Forest dosyası (≈ 96 MB) GitHub'a
     konmadığı için repo klonlandığında sadece yeniden eğitilince gelir.
     """
     models_dir, report_path = Path(models_dir), Path(report_path)
     if not report_path.exists():
         return None
-    report = json.loads(report_path.read_text(encoding="utf-8"))
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    if not isinstance(report, dict) or any(k not in report for k in REPORT_KEYS):
+        return None
     paths = {name: models_dir / f"{name}.joblib" for name in MODEL_NAMES}
     best = report.get("best_model")
     if best in paths and not paths[best].exists():
@@ -30,7 +55,10 @@ def load_artifacts(models_dir: Path, report_path: Path) -> tuple[dict, dict] | N
         paths[best] = models_dir / "best_model.joblib"
     if not paths.get(best, models_dir / "_").exists():
         return None
-    models = {name: joblib.load(p) for name, p in paths.items() if p.exists()}
+    loaded = {name: _load_model(p) for name, p in paths.items() if p.exists()}
+    models = {name: m for name, m in loaded.items() if m is not None}
+    if best not in models:
+        return None
     return models, report
 
 

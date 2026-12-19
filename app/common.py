@@ -1,19 +1,25 @@
 """Sayfaların ortak Streamlit parçaları: önbellekli veri/model yükleme ve seçim kutuları."""
 import streamlit as st
 
-from app.utils import MODEL_LABELS, country_fallback_note, default_country, items_for_country, load_artifacts
+from app.utils import (MODEL_LABELS, artifacts_signature, country_fallback_note, default_country, items_for_country,
+                       load_artifacts)
 from src.config import MODELS_DIR, REPORTS_DIR
 from src.data import load_clean
 
 
 @st.cache_data(show_spinner="Veri yükleniyor...")
 def get_data():
+    """Temiz veri. cache_data her çağrıda kopya döndürür; sayfalar tabloyu değiştirse de önbellek bozulmaz."""
     return load_clean()
 
 
 @st.cache_resource(show_spinner="Modeller yükleniyor...")
-def _artifacts():
-    return load_artifacts(MODELS_DIR, REPORTS_DIR / "metrics.json")
+def _artifacts(models_dir, report_path, signature):
+    """Modeller tek kopya olarak paylaşılır (cache_resource); sayfalar onları sadece okur.
+
+    signature (dosya adları, boyutları, değişme zamanları) anahtarın parçası: dosyalar değişince yeniden yüklenir.
+    """
+    return load_artifacts(models_dir, report_path)
 
 
 def require_data():
@@ -27,9 +33,11 @@ def require_data():
 
 def require_artifacts():
     """Model dosyaları yoksa eğitim komutunu söyleyip sayfayı durdurur."""
-    artifacts = _artifacts()
+    report_path = REPORTS_DIR / "metrics.json"
+    artifacts = _artifacts(MODELS_DIR, report_path, artifacts_signature(MODELS_DIR, report_path))
     if artifacts is None:
-        st.error("Model dosyaları bulunamadı. Önce `python -m src.train` çalıştırın.")
+        st.error("Model dosyaları bulunamadı veya okunamadı. Önce `python -m src.train` çalıştırın "
+                 "(eğitim modelleri `models/`, metrikleri `reports/metrics.json` olarak kaydeder).")
         st.stop()
     return artifacts
 

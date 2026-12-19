@@ -23,6 +23,17 @@ class ConstModel:
         return np.full(len(X), self.value, dtype=float)
 
 
+def _write_report(folder, best):
+    """Uygulamanın okuduğu metrics.json şemasında küçük bir rapor yazar."""
+    import json
+
+    report = {"best_model": best, "test_years": [2010, 2013], "models": [], "split_comparison": [],
+              "per_item": [], "train_ranges": {"Year": [1990, 2009], "avg_temp": [1.9, 30.3],
+                                               "average_rain_fall_mm_per_year": [51, 3240],
+                                               "pesticides_tonnes": [0.04, 367778]}}
+    (folder / "metrics.json").write_text(json.dumps(report), encoding="utf-8")
+
+
 class TempModel:
     """Sıcaklığa bağlı tahmin yapan sahte model."""
 
@@ -79,7 +90,7 @@ def test_load_artifacts_skips_missing_optional_model(tmp_path):
     for name in MODEL_NAMES:
         if name != "random_forest":  # repoya girmeyen büyük model
             joblib.dump(ConstModel(1.0), tmp_path / f"{name}.joblib")
-    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "knn"}), encoding="utf-8")
+    _write_report(tmp_path, "knn")
     models, report = load_artifacts(tmp_path, tmp_path / "metrics.json")
     assert "random_forest" not in models
     assert "knn" in models and report["best_model"] == "knn"
@@ -91,7 +102,7 @@ def test_load_artifacts_requires_best_model(tmp_path):
     import joblib
 
     joblib.dump(ConstModel(1.0), tmp_path / "linear.joblib")
-    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "knn"}), encoding="utf-8")
+    _write_report(tmp_path, "knn")
     assert load_artifacts(tmp_path, tmp_path / "metrics.json") is None
 
 
@@ -103,7 +114,7 @@ def test_load_artifacts_falls_back_to_best_model_file(tmp_path, toy_df):
     # En iyi model random_forest ama dosyası repoda yok; best_model.joblib var
     joblib.dump(ConstModel(3.0), tmp_path / "best_model.joblib")
     joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
-    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "random_forest"}), encoding="utf-8")
+    _write_report(tmp_path, "random_forest")
     models, _ = load_artifacts(tmp_path, tmp_path / "metrics.json")
     assert set(models) == {"random_forest", "knn"}
     inputs = default_inputs(clean(toy_df), "Turkey", "Wheat")
@@ -181,3 +192,88 @@ def test_fallback_country_crops_are_filtered(toy_df):
 
 def test_items_for_unknown_country_is_empty(toy_df):
     assert items_for_country(clean(toy_df), "Atlantis") == []
+
+
+# --- Uygulama dayanıklılığı -----------------------------------------------------------------
+RANGES = {"Year": [1990, 2009], "avg_temp": [1.9, 30.3], "average_rain_fall_mm_per_year": [51.0, 3240.0],
+          "pesticides_tonnes": [0.04, 367778.0]}
+
+
+def _inputs(**over):
+    base = {"Area": "Turkey", "Item": "Wheat", "Year": 2005, "avg_temp": 15.0,
+            "average_rain_fall_mm_per_year": 593.0, "pesticides_tonnes": 30000.0}
+    return {**base, **over}
+
+
+@pytest.mark.parametrize("over, expected", [
+    ({"avg_temp": 40.0}, ["avg_temp"]),
+    ({"Year": 2030}, ["Year"]),
+    ({"pesticides_tonnes": 0.0}, ["pesticides_tonnes"]),
+    ({"pesticides_tonnes": 1e7}, ["pesticides_tonnes"]),
+    ({"avg_temp": 30.3, "Year": 1990}, []),  # sınırlar dahil
+])
+def test_extrapolation_flags_edge_values(over, expected):
+    assert extrapolation_flags(_inputs(**over), RANGES) == expected
+
+
+def test_load_artifacts_corrupt_report_returns_none(tmp_path):
+    import joblib
+
+    joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
+    (tmp_path / "metrics.json").write_text("{bozuk", encoding="utf-8")
+    assert load_artifacts(tmp_path, tmp_path / "metrics.json") is None
+
+
+def test_load_artifacts_report_missing_keys_returns_none(tmp_path):
+    import json
+
+    import joblib
+
+    joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
+    (tmp_path / "metrics.json").write_text(json.dumps({"best_model": "knn"}), encoding="utf-8")
+    assert load_artifacts(tmp_path, tmp_path / "metrics.json") is None
+
+
+def test_load_artifacts_unreadable_best_model_returns_none(tmp_path):
+    (tmp_path / "knn.joblib").write_bytes(b"joblib degil")
+    _write_report(tmp_path, "knn")
+    assert load_artifacts(tmp_path, tmp_path / "metrics.json") is None
+
+
+def test_load_artifacts_skips_unreadable_optional_model(tmp_path):
+    import joblib
+
+    joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
+    (tmp_path / "tree.joblib").write_bytes(b"bozuk")
+    _write_report(tmp_path, "knn")
+    models, _ = load_artifacts(tmp_path, tmp_path / "metrics.json")
+    assert set(models) == {"knn"}
+
+
+def test_artifacts_signature_changes_when_files_change(tmp_path):
+    import os
+
+    import joblib
+
+    from app.utils import artifacts_signature
+
+    joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
+    _write_report(tmp_path, "knn")
+    before = artifacts_signature(tmp_path, tmp_path / "metrics.json")
+    os.utime(tmp_path / "knn.joblib", ns=(1, 2_000_000_000_000_000_000))
+    assert artifacts_signature(tmp_path, tmp_path / "metrics.json") != before
+
+
+def test_default_inputs_are_plain_python_values(toy_df):
+    inputs = default_inputs(clean(toy_df), "Turkey", "Wheat")
+    assert type(inputs["Year"]) is int and type(inputs["avg_temp"]) is float
+    assert inputs["Year"] == clean(toy_df).query("Area == 'Turkey' and Item == 'Wheat'")["Year"].max()
+
+
+def test_real_pipeline_handles_unseen_country(toy_df):
+    from src.train import FEATURES, make_pipeline
+
+    df = clean(toy_df)
+    model = make_pipeline("tree", n_clusters=2).fit(df[FEATURES], df["yield_t_ha"])
+    pred = predict_yield(model, _inputs(Area="Atlantis", Item="Wheat"))
+    assert np.isfinite(pred) and pred >= 0

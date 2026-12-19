@@ -335,14 +335,16 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 
 - Uygulama içinde eğitim yapılmaz; kayıtlı modeller (`models/*.joblib`) ve `reports/metrics.json` yüklenir.
 - Veri ve modeller önbelleğe alınır.
-- Dosya eksikse sayfa çökmez, ne yapılması gerektiğini açıklayan bir hata mesajı gösterir.
+- Dosya eksikse sayfa çökmez, ne yapılması gerektiğini açıklayan bir hata mesajı gösterir. Bozuk `metrics.json`, eksik anahtar ve okunamayan (ör. farklı sklearn sürümüyle kaydedilmiş) model dosyası da aynı mesajı verir. En iyi model dışındaki bozuk bir model dosyası atlanır.
+- **Önbellek:** Veri `st.cache_data` ile (her sayfaya kopya verilir, sayfa tabloyu değiştirse de önbellek bozulmaz), modeller `st.cache_resource` ile (tek kopya, sayfalar sadece okur) tutulur. Önbellek anahtarında model dosyalarının boyutu ve değişme zamanı var: model yeniden eğitilince uygulama eski modeli göstermez. (İlk sürümde anahtar yoktu; eksik dosyayla açılan bir oturumdaki "model yok" sonucu, dosyalar gelse bile önbellekte kalıyordu. Test eklenerek düzeltildi.)
+- **Girdi güvenliği:** Ürün listesi seçilen ülkenin verisiyle sınırlı; tahmin 0'da kırpılır; eğitimde görülmemiş ülke one-hot kodlamada sıfır vektöre düşer (`handle_unknown="ignore"`), uygulama çökmez.
 
 | Sayfa | İçerik |
 |---|---|
 | **Tahmin** | Ülke ve ürün seçilince form verideki son yılın değerleriyle dolar. Kullanıcı model seçer (en iyi model ⭐ ile işaretli) ve tahmini, geçmiş ortalamayı, son gerçek değeri ve geçmiş verim grafiğini görür. Eğitim aralığı dışındaki girişlerde uyarı çıkar. |
-| **İklim Senaryosu** | Sıcaklık −3 ile +5 °C arasında değiştirilir, tahmini verim eğrisi çizilir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı). |
+| **İklim Senaryosu** | Sıcaklık varsayılan olarak −1 ile +3 °C arasında (en fazla −3 / +5 °C) değiştirilir, tahmini verim eğrisi çizilir. Bugünkü sıcaklık kesikli çizgiyle, eğitim aralığı dışındaki bölge soluk kehribar renkle işaretlenir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı); KNN seçilirse eğrinin neden düz olduğu açıklanır. |
 | **Model Karşılaştırma** | Metrik tablosu, en iyi parametreler, rastgele ve zamansal ayrım karşılaştırması, ürün bazında hata ve analiz grafikleri (tahmin-gerçek, hatalar, öznitelik önemi, doğrulama eğrileri, derinlik 3'lük ağaç, aralık dışı davranış). |
-| **Veri Keşfi** | Ülke bazında ürün trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri, ham veri. |
+| **Veri Keşfi** | Ülke bazında ürün trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri, veri sınırları (pestisit ülke toplamı, yağış sabit, veri 2013'te bitiyor), Türkçe kolon adlı ham veri. |
 
 | | |
 |---|---|
@@ -352,7 +354,7 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 İlk ekran görüntüsünde Türkiye/Buğday için 40 °C girildi. Sıcaklık eğitim aralığının (1,9–30,3 °C) dışında olduğu için uygulama uyarı veriyor.
 
 **Yazılım kalitesi:**
-- 121 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları ve 4 sayfanın smoke testi.
+- 143 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları, 4 sayfanın smoke testi ve eksik dosya / aralık dışı giriş senaryoları.
 - Kod, test önce yazılarak (TDD) geliştirildi.
 
 ## 8. Kısıtlar, sonuç ve gelecek çalışmalar

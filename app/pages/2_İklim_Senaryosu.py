@@ -25,6 +25,11 @@ def signed(x: float, decimals: int = 2) -> str:
     return f"{'-' if x < 0 else '+'}{format_tr(abs(x), decimals)}"
 
 
+def signed_pct(x: float, decimals: int = 1) -> str:
+    """İşaretli Türkçe yüzde: +%3,2 / -%1,0 (yüzde işareti sayıdan önce)."""
+    return f"{'-' if x < 0 else '+'}%{format_tr(abs(x), decimals)}"
+
+
 section("Senaryo ayarları")
 c_sel, c_model = st.columns([2, 1], gap="medium")
 with c_sel:
@@ -50,12 +55,12 @@ t_min, t_max = report["train_ranges"]["avg_temp"]
 section("Sonuç")
 m1, m2 = st.columns(2)
 m1.metric(f"Bugünkü tahmin ({format_tr(base['avg_temp'], 1)} °C, {base['Year']})", f"{format_tr(now, 2)} t/ha")
-change = f"{signed((end - now) / now * 100, 1)}% bugüne göre" if now > 0 else None
+change = f"{signed_pct((end - now) / now * 100)} bugüne göre" if now > 0 else None
 m2.metric(f"{signed(hi)} °C senaryosu", f"{format_tr(end, 2)} t/ha", change)
 
 
 def pct_text(p):
-    return f" (bugüne göre {signed(p, 0)}%)" if p is not None else ""
+    return f" (bugüne göre {signed_pct(p, 0)})" if p is not None else ""
 
 
 st.markdown(

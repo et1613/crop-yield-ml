@@ -35,7 +35,7 @@ st.markdown(
 section("Test seti metrikleri")
 only_tuned = st.toggle("Sadece optimize modeller", value=False)
 show = (table[table["variant"] == "tuned"] if only_tuned else table).copy()
-# Varsayılan modellerin CV skoru yok: boş hücrede "None" yerine tire görünsün
+# CV skoru olmayan satırda (eski metrics.json) "None" yerine tire görünsün
 show["cv_rmse"] = [f"{v:.3f}" if pd.notna(v) else "—" for v in pd.to_numeric(show["cv_rmse"], errors="coerce")]
 st.dataframe(
     show[["Model", "Varyant", "r2", "mae", "rmse", "cv_rmse", "fit_seconds"]],

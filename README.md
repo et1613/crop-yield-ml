@@ -56,7 +56,7 @@ Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham v
 python -m src.train                # 5 modeli eğitir ve optimize eder (~5 dk); models/ ve reports/metrics.json'u yazar
 python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
 streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
-pytest                             # 121 test
+pytest                             # 143 test
 ```
 
 > **Not:** `models/random_forest.joblib` dosyası yaklaşık 96 MB olduğu için repoya eklenmedi (GitHub 50 MB üstünde uyarır, 100 MB'ta reddeder; her yeniden eğitim repoyu da büyütürdü). Uygulama bu dosya olmadan da çalışır; diğer 4 model ve en iyi model (KNN) repoda var. Random Forest'ı da kullanmak için bir kez `python -m src.train` çalıştırın.
@@ -72,9 +72,11 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/02_modelleme.ipynb
 | Sayfa | İçerik |
 |---|---|
 | Tahmin | Ülke, ürün ve koşulları girip model seçerek verim tahmini; eğitim aralığı dışındaki girişlerde uyarı |
-| İklim Senaryosu | Sıcaklık −3 / +5 °C değişince verim eğrisi |
-| Model Karşılaştırma | Metrikler, en iyi parametreler, rastgele ve zamansal ayrım, ürün bazında hata, grafikler |
-| Veri Keşfi | Ülke trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri |
+| İklim Senaryosu | Sıcaklık değişince (varsayılan −1 / +3 °C, en fazla −3 / +5 °C) verim eğrisi; eğitim aralığı dışı bölge işaretli |
+| Model Karşılaştırma | Varsayılan ve optimize metrikler, en iyi parametreler, rastgele ve zamansal ayrım, ürün bazında hata, analiz grafikleri |
+| Veri Keşfi | Ülke trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri, veri sınırları |
+
+Uygulama içinde model eğitilmez; kayıtlı modeller ve `reports/metrics.json` okunur. Dosyalar eksik, bozuk veya eski biçimdeyse sayfa çökmez, `python -m src.train` komutunu söyleyen bir hata gösterir. Model dosyaları değişince (yeniden eğitim) önbellek kendiliğinden yenilenir.
 
 ## Yayınlama (Streamlit Community Cloud)
 
