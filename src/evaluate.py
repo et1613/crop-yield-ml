@@ -20,12 +20,12 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import TimeSeriesSplit, validation_curve
+from sklearn.model_selection import validation_curve
 from sklearn.tree import plot_tree
 
 from src.config import N_CLUSTERS, NUM_COLS, REPORTS_DIR, TARGET
 from src.data import random_split, temporal_split
-from src.train import FEATURES, MODEL_NAMES, POLY, M, make_pipeline
+from src.train import FEATURES, MODEL_NAMES, POLY, M, cv_splitter, make_pipeline
 
 
 def regression_metrics(y_true, y_pred) -> dict:
@@ -147,7 +147,7 @@ def plot_validation_curve(name: str, param: str, values, X, y, path: Path, n_clu
     """Bir hiperparametreye göre eğitim ve doğrulama hatası: overfitting/underfitting görselleştirmesi."""
     train_scores, val_scores = validation_curve(
         make_pipeline(name, n_clusters=n_clusters), X, y, param_name=M + param, param_range=values,
-        cv=TimeSeriesSplit(n_splits=5), scoring="neg_root_mean_squared_error", n_jobs=-1,
+        cv=cv_splitter(), scoring="neg_root_mean_squared_error", n_jobs=-1,
     )
     labels = [str(v) for v in values]
     fig, ax = plt.subplots(figsize=(7, 4))

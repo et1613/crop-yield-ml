@@ -18,7 +18,7 @@
 - Tüm rastgelelik `random_state=42`.
 - Zamansal ayrım: eğitim `Year <= 2009`, test `Year >= 2010`.
 - Hedef: `yield_t_ha = hg/ha_yield / 10000`. Modeller `log1p` hedefle eğitilir (`TransformedTargetRegressor`), metrikler t/ha cinsinden raporlanır.
-- Çapraz doğrulama: yıla göre sıralı eğitim seti üzerinde `TimeSeriesSplit(n_splits=5)`, skor `neg_root_mean_squared_error`.
+- Çapraz doğrulama: yıla göre sıralı eğitim seti üzerinde `TimeSeriesSplit(n_splits=5)`, skor `neg_root_mean_squared_error`. *(19 Aralık: yıl sınırına uyan `YearTimeSeriesSplit` ile değiştirildi; satır bazlı bölme kat sınırındaki yılı ikiye bölüyordu.)*
 - Uygulama arayüzü ve rapor Türkçe. Kod tanımlayıcıları İngilizce, yorumlar Türkçe.
 - Teslim son sınırı: 25 Aralık 2026 14:00 (sınavla aynı saat). **Hedef teslim: 24 Aralık akşamı.** Takvim ve zaman kutusu için spec bölüm 7.
 - Türkiye'ye özel içerik (varsayılan ülke, Türkiye trend grafiği, rapordaki Türkiye senaryosu) sadece gerçek veride `data_checks(...)["has_turkey"]` True ise üretilir. False ise verideki başka bir ülke kullanılır ve rapor buna göre yazılır.

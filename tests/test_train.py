@@ -1,6 +1,5 @@
 import numpy as np
 import pytest
-from sklearn.model_selection import TimeSeriesSplit
 
 from src.config import CAT_COLS, NUM_COLS, TARGET
 from src.data import clean, temporal_split
@@ -29,9 +28,11 @@ def test_param_grid_keys_valid(name):
         assert key in params, key
 
 
-def test_tune_uses_timeseries_split(train_df):
+def test_tune_uses_year_aligned_timeseries_split(train_df):
+    from src.train import YearTimeSeriesSplit
+
     search = tune("tree", train_df[FEATURES], train_df[TARGET], quick=True, n_clusters=2)
-    assert isinstance(search.cv, TimeSeriesSplit)
+    assert isinstance(search.cv, YearTimeSeriesSplit)
     assert search.cv.n_splits == 5
 
 

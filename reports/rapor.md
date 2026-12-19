@@ -115,25 +115,41 @@ Rastgele ayrım sonucu yine de karşılaştırma için raporlandı (bölüm 6): 
 
 ## 3. Veri ön işleme
 
-Bütün adımlar bir scikit-learn `Pipeline` içinde. Böylece **sadece eğitim verisiyle fit edilir** ve veri sızıntısı olmaz.
+Temizlik `src/data.py` içinde, öznitelik dönüşümleri bir scikit-learn `Pipeline` içinde yapılır. Pipeline her seferinde **sadece eğitim verisine (çapraz doğrulamada sadece eğitim katına) fit edilir**; böylece test yıllarının bilgisi hiçbir dönüşüme sızmaz.
 
-1. **Temizlik** (`src/data.py`):
-   - `Unnamed: 0` indeks kolonu atıldı.
-   - Birebir kopyalar silindi.
-   - Aynı *(ülke, ürün, yıl)* anahtarına sahip satırlar tek satıra indirildi. Sıcaklığın ortalaması alındı; diğer kolonlar zaten aynıydı.
-   - Hedef t/ha birimine çevrildi.
-2. **Zamansal ayrım:**
-   - Eğitim: ≤ 2009 (10.775 satır)
-   - Test: 2010–2013 (2.355 satır)
-3. **İklim kümesi özniteliği:**
-   - `ClimateClusterer`, eğitim verisindeki ülke ortalamalarıyla K-means (k = 4) fit eder ve her satıra `iklim_kumesi` ekler.
-   - Eğitimde görülmemiş bir ülkede küme, o ülkenin kendi yağış ve sıcaklık değerinden tahmin edilir.
-4. **Kategorik kolonlar:** `Area`, `Item` ve `iklim_kumesi` one-hot kodlandı (`handle_unknown="ignore"`).
-5. **Sayısal kolonlar:**
-   - Pestisit ve yağışa `log1p` uygulandı (çarpıklığı azaltmak için).
-   - Ardından `StandardScaler` uygulandı; KNN gibi mesafe tabanlı yöntemler için şart.
-   - Polinom modelde bu adımlara `PolynomialFeatures` eklendi.
-6. **Hedef dönüşümü:** `TransformedTargetRegressor` ile model `log1p(verim)` üzerinde eğitilir, tahmin `expm1` ile t/ha'ya geri çevrilir.
+**1. Temizlik** (`clean`, sayılar `cleaning_summary` ile ölçüldü):
+
+| Adım | Kalan satır |
+|---|---|
+| Ham veri | 28.242 |
+| Eksik değerli satırlar çıkarıldı | 28.242 (eksik değer yok) |
+| Birebir kopyalar silindi | 25.932 (−2.310) |
+| Aynı *(ülke, ürün, yıl)* satırları birleştirildi | **13.130** (−12.802; 3.690 anahtar birleşti) |
+
+- `Unnamed: 0` indeks kolonu varsa atılır; yoksa hata vermez.
+- Beklenen kolonlarda eksik değeri olan satır açıkça çıkarılır. Gerçek veride hiç yok, ama bu kural eksik bir hedefin sessizce eğitime girmesini engeller (önceki sürümde `groupby(...).first()` böyle bir satırı NaN hedefle tutuyordu).
+- Birleştirmede `avg_temp` ortalaması alınır. Verim, yağış ve pestisitin grup içinde aynı olduğu doğrulandı (gerçek veride 0 tutarsızlık). Farklı olsaydı kod sessizce birini seçmek yerine hata verir.
+- **Kopyaları önce silmenin etkisi:** Birebir kopyalar silinmeden ortalama alınsaydı 1.109 anahtarın sıcaklığı farklı çıkardı (ortalama fark 0,03 °C, en fazla 0,81 °C). Birebir aynı satırın aynı ölçüm olduğu varsayıldı; etki ihmal edilebilir.
+- Hedef: `yield_t_ha = hg/ha_yield / 10.000`.
+
+**2. Ayrım:**
+- **Zamansal (birincil):** eğitim `Year ≤ 2009` (10.775 satır), test `Year ≥ 2010` (2.355 satır). Aynı *(ülke, ürün, yıl)* iki tarafta birden bulunmaz (testle doğrulandı).
+- **Rastgele (karşılaştırma):** %80/%20, `random_state = 42`.
+
+**3. İklim kümesi özniteliği (`ClimateClusterer`):**
+- Fit edildiği veride (eğitim) her ülkenin ortalama yağış ve sıcaklığını alır, bunları `StandardScaler` ile ölçekler ve K-means (k = 4) ile kümeler. Ölçekleyici ve küme merkezleri sadece eğitim ülkelerinden öğrenilir. k seçimi (dirsek + silüet) Bölüm 2'de.
+- Eğitimde görülmemiş bir ülke (testte Sudan) için küme, **o satırın kendi** yağış ve sıcaklık değerine en yakın merkezden atanır. Hedefe ve diğer test satırlarına bakılmaz (testle doğrulandı).
+
+**4. Kategorik kolonlar:** `Area`, `Item` ve `iklim_kumesi` one-hot kodlandı. `handle_unknown="ignore"` sayesinde eğitimde olmayan bir ülke tüm sıfırlarla kodlanır, hata vermez.
+
+**5. Sayısal kolonlar:**
+- Pestisite ve yağışa `log1p` uygulandı. Bu dönüşüm durumsuzdur (veriden bir şey öğrenmez), bu yüzden sızıntı riski yoktur. Yağış ülke başına sabit olduğu için aslında ülkenin bir özelliğidir; log dönüşümü yine de ülkeler arası çok geniş aralığı (51–3.240 mm) sıkıştırarak KNN mesafesinde tek bir kolonun baskın olmasını önler.
+- Ardından `StandardScaler` uygulandı; KNN gibi mesafe tabanlı yöntemler için şart. Ölçeklemesiz KNN (`scale=False`) sadece karşılaştırma için eğitildi (ablation, Bölüm 6).
+- Polinom modelde bu adımlara `PolynomialFeatures(degree=2)` eklendi. Genişleme **sadece 4 sayısal kolona** uygulanır (4 → 14 kolon); one-hot kolonlar çarpılmaz.
+
+**6. Hedef dönüşümü:** `TransformedTargetRegressor` ile model `log1p(verim)` üzerinde eğitilir, tahmin `expm1` ile t/ha'ya geri çevrilir. Metrikler t/ha cinsinden. `expm1` sonucu teorik olarak −1 ile 0 arasında çıkabileceği için uygulama tahmini 0'da kırpar (test setinde hiçbir model negatif tahmin üretmedi).
+
+**7. Uç değerler:** Ürün bazında IQR yöntemiyle 403 satır uç değer çıktı (Bölüm 2). Bunlar ölçüm hatası değil, gerçek yüksek verimler olduğu için silinmedi; log hedef dönüşümü etkilerini azaltıyor.
 
 ## 4. Yöntemler ve modeller
 
@@ -151,7 +167,7 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 
 ## 5. Hiperparametre optimizasyonu
 
-- **Çapraz doğrulama:** `TimeSeriesSplit(n_splits=5)`. Veri yıla göre sıralı olduğu için her katta doğrulama satırları, eğitim satırlarından sonraki yıllardan gelir; bu, gelecek yılları tahmin etme senaryosunu taklit eder. Rastgele K-fold, geleceği geçmişe karıştırırdı. **Not:** `TimeSeriesSplit` satır sayısına göre böldüğü için kat sınırındaki bir yılın satırlarının bir kısmı eğitimde, bir kısmı doğrulamada kalabiliyor. Bu, CV skorlarını biraz iyimser yapar (KNN: CV 1,70 ve test 2,16), ama test sonuçlarını etkilemez.
+- **Çapraz doğrulama:** yıl sınırına uyan 5 katlı zaman serisi CV'si (`YearTimeSeriesSplit`). Eğitimdeki 19 yıl sıraya konur ve `TimeSeriesSplit` mantığıyla bölünür: her katta model geçmiş yıllarla eğitilir, sonraki 3 yılda doğrulanır. Rastgele K-fold geleceği geçmişe karıştırırdı. **Düzeltme:** İlk sürümde sklearn'ün `TimeSeriesSplit`'i doğrudan satırlara uygulanmıştı. Satır sayısına göre böldüğü için her kat sınırında bir yıl (1993, 1996, 1999, 2002, 2006) yarı eğitimde yarı doğrulamada kalıyordu. Yeni bölücüde doğrulama yılları her zaman eğitim yıllarının hepsinden sonradır (testle doğrulandı). Bu değişiklik dört modelin seçilen parametrelerini değiştirmedi; sadece karar ağacında seçim değişti (aşağıdaki tablo).
 - **Skor:** negatif RMSE.
 - **Arama yöntemi:**
   - Küçük ızgaralarda `GridSearchCV` kullanıldı.
@@ -159,11 +175,11 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 
 | Model | Arama uzayı | Seçilen | CV RMSE |
 |---|---|---|---|
-| Lineer | `fit_intercept` | True | 3,506 |
-| Polinom + Ridge | derece {1, 2, 3} × α {0,01 … 100} | derece 2, α = 0,01 | 3,464 |
-| KNN | k 1–30 × ağırlık {uniform, distance} × p {1, 2} (120 kombinasyon) | k = 2, distance, p = 1 (Manhattan) | **1,698** |
-| Karar Ağacı | max_depth {3 … 20, None} × min_samples_split × min_samples_leaf (112 kombinasyon) | depth 20, split 2, leaf 1 | 2,301 |
-| Random Forest | n_estimators 100–500 × max_depth × max_features × min_samples_leaf (324 kombinasyon, 30 deneme) | 350 ağaç, depth None, max_features 1,0, leaf 1 | 1,967 |
+| Lineer | `fit_intercept` | True | 3,510 |
+| Polinom + Ridge | derece {1, 2, 3} × α {0,01 … 100} | derece 2, α = 0,01 | 3,469 |
+| KNN | k 1–30 × ağırlık {uniform, distance} × p {1, 2} (120 kombinasyon) | k = 2, distance, p = 1 (Manhattan) | **1,687** |
+| Karar Ağacı | max_depth {3 … 20, None} × min_samples_split × min_samples_leaf (112 kombinasyon) | depth None, split 5, leaf 1 | 2,209 |
+| Random Forest | n_estimators 100–500 × max_depth × max_features × min_samples_leaf (324 kombinasyon, 30 deneme) | 350 ağaç, depth None, max_features 1,0, leaf 1 | 1,924 |
 
 **Doğrulama eğrileri (bias-variance):**
 
@@ -184,11 +200,11 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 |---|---|---|---|
 | KNN | 2,329 | 2,162 | **%7,1 daha iyi** |
 | Random Forest | 2,341 | 2,335 | %0,3 daha iyi |
-| Karar Ağacı | 2,490 | 2,585 | %3,8 daha kötü |
+| Karar Ağacı | 2,490 | 2,547 | %2,3 daha kötü |
 | Polinom + Ridge | 4,237 | 4,235 | ≈ 0 |
 | Lineer | 4,267 | 4,267 | 0 |
 
-**Karar ağacında optimize model neden testte daha kötü?** Çapraz doğrulama 1990–2009 içindeki doğrulama katlarında en iyi derinliği seçer. Test dönemi (2010–2013) ise farklı bir dönem. Hiperparametre araması beklenen hatayı düşürür, ama belirli bir test döneminde garanti vermez. Fark küçük ve iki sonuç da raporlandı.
+**Karar ağacında optimize model neden testte daha kötü?** Çapraz doğrulama 1990–2009 içindeki doğrulama katlarında en iyi derinliği seçer. Test dönemi (2010–2013) ise farklı bir dönem. Hiperparametre araması beklenen hatayı düşürür, ama belirli bir test döneminde garanti vermez. Fark küçük ve iki sonuç da raporlandı. (Satır bazlı eski CV'de seçim `max_depth = 20` idi ve fark %3,8'di; yıl sınırına uyan CV ile seçim sınırsız derinlik + `min_samples_split = 5` oldu.)
 
 ## 6. Sonuçlar ve karşılaştırma
 
@@ -198,7 +214,7 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 |---|---|---|---|---|
 | **KNN** | **0,939** | **1,030** | **2,162** | 0,1 |
 | Random Forest | 0,929 | 1,184 | 2,335 | 5,8 |
-| Karar Ağacı | 0,913 | 1,303 | 2,585 | 0,3 |
+| Karar Ağacı | 0,915 | 1,280 | 2,547 | 0,3 |
 | Polinom + Ridge | 0,765 | 2,551 | 4,235 | 0,2 |
 | Lineer | 0,762 | 2,554 | 4,267 | 0,2 |
 
@@ -226,10 +242,10 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 |---|---|---|---|---|
 | KNN | 0,975 | 0,939 | 1,268 | 2,162 |
 | Random Forest | 0,968 | 0,929 | 1,429 | 2,335 |
-| Karar Ağacı | 0,952 | 0,913 | 1,770 | 2,585 |
+| Karar Ağacı | 0,951 | 0,915 | 1,787 | 2,547 |
 | Lineer | 0,812 | 0,762 | 3,489 | 4,267 |
 
-Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte olabiliyor. Bu yüzden hata olduğundan düşük görünüyor: KNN ve Random Forest'ta ≈ %40, karar ağacında %32, lineer modelde %18. Bu projede bütün sonuçlar dürüst olan zamansal ayrımla raporlandı.
+Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte olabiliyor. Bu yüzden hata olduğundan düşük görünüyor: KNN ve Random Forest'ta ≈ %40, karar ağacında %30, lineer modelde %18. Bu projede bütün sonuçlar dürüst olan zamansal ayrımla raporlandı.
 
 **Ablation çalışmaları:**
 - **Ölçekleme:** KNN ölçeklemesiz çalıştırılınca RMSE 2,162'den 2,418'e çıkıyor (%12 kötüleşme).
@@ -252,7 +268,7 @@ Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte 
 | Model | R² | RMSE (t/ha) |
 |---|---|---|
 | KNN | 0,974 | 1,56 |
-| Karar Ağacı | 0,965 | 1,83 |
+| Karar Ağacı | 0,961 | 1,92 |
 | Random Forest | 0,953 | 2,12 |
 | Lineer | 0,850 | 3,77 |
 
@@ -312,7 +328,7 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 - **Model boyutu:** Random Forest model dosyası (≈ 92 MB) GitHub sınırları nedeniyle repoya eklenmedi; `python -m src.train` ile yeniden üretilir. Uygulama bu dosya olmadan da çalışır.
 
 **Sonuç:**
-- Zamansal testte en iyi model **optimize KNN** oldu (R² 0,939, RMSE 2,16 t/ha). En iyi model test RMSE'sine göre seçildi; çapraz doğrulama sıralaması da aynı sonucu veriyor (KNN CV RMSE 1,70, en düşük).
+- Zamansal testte en iyi model **optimize KNN** oldu (R² 0,939, RMSE 2,16 t/ha). En iyi model test RMSE'sine göre seçildi; çapraz doğrulama sıralaması da aynı sonucu veriyor (KNN CV RMSE 1,69, en düşük). Seçim test setine bakılarak yapıldığı için test skoru hafif iyimser olabilir; CV'nin aynı modeli seçmesi bu riski azaltır.
 - Random Forest çok yakın (R² 0,929) ve iklim girişlerine tepki verdiği için senaryo analizinde daha kullanışlı.
 - Doğrusal modeller, ülke × ürün etkileşimini yakalayamadığı için belirgin şekilde geride.
 - Rastgele ayrımın skorları iyimser gösterdiği (KNN ve RF'de hata ≈ %40 daha düşük) ve KNN'in iklim girdilerine duyarsız olduğu, projenin en öğretici iki bulgusu.

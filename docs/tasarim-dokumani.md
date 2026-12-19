@@ -111,7 +111,7 @@ Karar: **Streamlit.** Kullanıcı seçti, süreye en uygun olan bu.
 | Random Forest Regresyonu | W6'nın uzantısı | Ensemble, beklenen en iyi model |
 
 ### 6.3 Hiperparametre optimizasyonu
-- **Yöntem:** Eğitim seti (1990–2009) yıla göre sıralanır ve `TimeSeriesSplit(n_splits=5)` ile çapraz doğrulama yapılır. Her katta model geçmiş yıllarla eğitilip sonraki yıllarda doğrulanır, böylece ayarlama aşamasında da ezber sızıntısı olmaz (uygulayıcı kararı). Skor: `neg_root_mean_squared_error`. Küçük ızgaralar için `GridSearchCV`, Random Forest için `RandomizedSearchCV` (yaklaşık 30 deneme).
+- **Yöntem:** Eğitim seti (1990–2009) yıla göre sıralanır ve yıl sınırına uyan 5 katlı zaman serisi CV'si (`YearTimeSeriesSplit`; benzersiz yıllar üzerinde `TimeSeriesSplit`) ile çapraz doğrulama yapılır. Her katta model geçmiş yıllarla eğitilip sonraki yıllarda doğrulanır, böylece ayarlama aşamasında da ezber sızıntısı olmaz (uygulayıcı kararı). Skor: `neg_root_mean_squared_error`. Küçük ızgaralar için `GridSearchCV`, Random Forest için `RandomizedSearchCV` (yaklaşık 30 deneme).
 - **Izgaralar:**
   - Polinom + Ridge: `degree ∈ {1,2,3}`, `alpha ∈ {0.01, 0.1, 1, 10, 100}`
   - KNN: `n_neighbors ∈ 1..30`, `weights ∈ {uniform, distance}`, `p ∈ {1,2}`

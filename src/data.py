@@ -27,18 +27,46 @@ def load_raw(path: Path = RAW_CSV) -> pd.DataFrame:
     return df
 
 
-def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Index kolonunu atar, tekrarları giderir, hedefi t/ha'ya çevirir, yıla göre sıralar.
+def _drop_index_and_missing(df: pd.DataFrame) -> pd.DataFrame:
+    """Index kolonunu (varsa) atar ve beklenen kolonlarda eksik değeri olan satırları çıkarır.
 
-    Aynı (ülke, ürün, yıl) için birden fazla satır varsa (sıcaklık şehir bazlı geldiği için),
-    sıcaklıkların ortalaması alınarak tek satıra indirilir. Diğer kolonlar grup içinde aynıdır.
+    Gerçek veride eksik değer yok (0); bu adım, eksik bir hedefin sessizce eğitime girmesini engeller.
     """
-    out = df.drop(columns=["Unnamed: 0"], errors="ignore").drop_duplicates()
+    out = df.drop(columns=["Unnamed: 0"], errors="ignore")
+    return out.dropna(subset=[c for c in REQUIRED_COLS if c in out.columns])
+
+
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    """Index kolonunu atar, eksik satırları ve tekrarları giderir, hedefi t/ha'ya çevirir, yıla göre sıralar.
+
+    1. Birebir kopyalar silinir.
+    2. Aynı (ülke, ürün, yıl) için kalan satırlar (sıcaklık şehir/istasyon bazlı geldiği için)
+       sıcaklık ortalaması alınarak tek satıra indirilir.
+    Verim, yağış ve pestisit grup içinde aynı olmalıdır; değilse sessizce birini seçmek yerine hata verilir.
+    """
+    out = _drop_index_and_missing(df).drop_duplicates()
     other_cols = [c for c in out.columns if c not in KEYS + ["avg_temp"]]
+    varying = [c for c in other_cols if (out.groupby(KEYS)[c].nunique() > 1).any()]
+    if varying:
+        raise ValueError(f"Aynı (ülke, ürün, yıl) için farklı değerler var: {', '.join(varying)}")
     agg = {c: "first" for c in other_cols} | {"avg_temp": "mean"}
     out = out.groupby(KEYS, as_index=False).agg(agg)
     out[TARGET] = out[RAW_TARGET] / 10000
     return out.sort_values(["Year", "Area", "Item"]).reset_index(drop=True)
+
+
+def cleaning_summary(raw: pd.DataFrame) -> dict:
+    """Temizlik adımlarında kalan satır sayıları (rapordaki öncesi/sonrası tablosu)."""
+    no_missing = _drop_index_and_missing(raw)
+    deduped = no_missing.drop_duplicates()
+    per_key = deduped.groupby(KEYS).size()
+    return {
+        "raw_rows": int(len(raw)),
+        "dropped_missing": int(len(raw) - len(no_missing)),
+        "after_exact_dedup": int(len(deduped)),
+        "after_key_merge": int(len(per_key)),
+        "keys_merged": int((per_key > 1).sum()),
+    }
 
 
 def export_clean(df: pd.DataFrame, path: Path = CLEAN_CSV) -> Path:

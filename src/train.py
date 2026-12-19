@@ -54,6 +54,33 @@ QUICK_GRIDS = {
 }
 
 
+class YearTimeSeriesSplit:
+    """Yıl sınırına uyan zaman serisi çapraz doğrulaması.
+
+    sklearn'ün TimeSeriesSplit'i satır sayısına göre böler; yıla göre sıralı veride kat sınırı bir yılın
+    ortasına denk gelir ve o yılın bir kısmı eğitimde, kalanı doğrulamada kalır. Bu sınıf aynı bölmeyi
+    benzersiz yıllar üzerinde yapar: her katta doğrulama yılları, eğitim yıllarının hepsinden sonradır.
+    """
+
+    def __init__(self, n_splits: int = 5):
+        self.n_splits = n_splits
+
+    def get_n_splits(self, X=None, y=None, groups=None) -> int:
+        return self.n_splits
+
+    def split(self, X, y=None, groups=None):
+        years = np.asarray(X["Year"])
+        unique_years = np.unique(years)
+        for train_idx, val_idx in TimeSeriesSplit(n_splits=self.n_splits).split(unique_years):
+            yield (np.flatnonzero(np.isin(years, unique_years[train_idx])),
+                   np.flatnonzero(np.isin(years, unique_years[val_idx])))
+
+
+def cv_splitter(n_splits: int = 5) -> YearTimeSeriesSplit:
+    """Hiperparametre araması ve doğrulama eğrilerinde kullanılan çapraz doğrulama."""
+    return YearTimeSeriesSplit(n_splits=n_splits)
+
+
 def _estimator(name: str):
     return {
         "linear": LinearRegression(),
@@ -86,9 +113,9 @@ def tune(
     quick: bool = False,
     n_clusters: int = N_CLUSTERS,
 ) -> GridSearchCV | RandomizedSearchCV:
-    """TimeSeriesSplit(5) ile hiperparametre araması. X yıla göre sıralı olmalı."""
+    """Yıl sınırına uyan 5 katlı zaman serisi CV'siyle hiperparametre araması."""
     grid = (QUICK_GRIDS if quick else PARAM_GRIDS)[name]
-    common = dict(cv=TimeSeriesSplit(n_splits=5), scoring="neg_root_mean_squared_error", n_jobs=-1)
+    common = dict(cv=cv_splitter(), scoring="neg_root_mean_squared_error", n_jobs=-1)
     estimator = make_pipeline(name, n_clusters=n_clusters)
     if name == "random_forest" and not quick:
         search = RandomizedSearchCV(estimator, grid, n_iter=n_iter, random_state=RANDOM_STATE, **common)

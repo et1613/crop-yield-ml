@@ -151,3 +151,52 @@ def test_real_dataset_matches_documented_facts():
     assert checks["turkey_items"] == ["Maize", "Potatoes", "Rice, paddy", "Sorghum", "Soybeans", "Wheat"]
     assert checks["test_only_countries"] == ["Sudan"]
     assert len(clean(raw)) == 13130
+
+
+# --- Ön işleme: temizlik, eksik değer ve ayrım bütünlüğü ------------------------------------
+
+def test_clean_without_index_column(toy_df):
+    out = clean(toy_df.drop(columns=["Unnamed: 0"]))
+    pd.testing.assert_frame_equal(out, clean(toy_df))
+
+
+def test_clean_drops_rows_with_missing_values(toy_df):
+    broken = toy_df.copy()
+    broken.loc[broken.index[0], "hg/ha_yield"] = None
+    out = clean(broken)
+    assert not out.isna().any().any()
+    assert len(out) == len(clean(toy_df)) - 1
+
+
+def test_clean_rejects_inconsistent_duplicate_keys(toy_df):
+    bad = toy_df[(toy_df.Area == "Brazil") & (toy_df.Item == "Wheat") & (toy_df.Year == 2005)].head(1).copy()
+    bad["hg/ha_yield"] += 1000
+    bad["avg_temp"] += 5  # birebir kopya olmasın
+    with pytest.raises(ValueError, match="hg/ha_yield"):
+        clean(pd.concat([toy_df, bad], ignore_index=True))
+
+
+def test_cleaning_summary_counts(toy_df):
+    from src.data import cleaning_summary
+
+    s = cleaning_summary(toy_df)
+    assert s["raw_rows"] == len(toy_df)
+    assert s["dropped_missing"] == 0
+    assert s["after_exact_dedup"] == len(toy_df) - 1
+    assert s["after_key_merge"] == len(clean(toy_df)) == s["after_exact_dedup"] - 1
+    assert s["keys_merged"] == 1
+
+
+def test_temporal_split_keys_disjoint(toy_df):
+    train, test = temporal_split(clean(toy_df))
+    keys = ["Area", "Item", "Year"]
+    assert train.merge(test, on=keys).empty
+    assert set(train.Year) == set(range(2000, 2010)) and set(test.Year) == {2010, 2011, 2012}
+
+
+def test_random_split_disjoint_and_complete(toy_df):
+    df = clean(toy_df)
+    train, test = random_split(df)
+    keys = ["Area", "Item", "Year"]
+    assert train.merge(test, on=keys).empty
+    assert len(pd.concat([train, test]).drop_duplicates(keys)) == len(df)

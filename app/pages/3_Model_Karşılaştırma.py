@@ -30,7 +30,7 @@ st.markdown(
     f'<p class="result-note">En iyi model <b>{MODEL_LABELS[best]}</b>: test RMSE '
     f'<b>{format_tr(best_row["rmse"], 2)} t/ha</b>, R² <b>{format_tr(best_row["r2"], 3)}</b>. Modeller '
     f"1990–{y0 - 1} verisiyle eğitildi, {y0}–{y1} yıllarında test edildi; hiperparametreler "
-    "TimeSeriesSplit(5) çapraz doğrulamasıyla seçildi.</p>", unsafe_allow_html=True)
+    "yıl sınırına uyan 5 katlı zaman serisi çapraz doğrulamasıyla seçildi.</p>", unsafe_allow_html=True)
 
 section("Test seti metrikleri")
 only_tuned = st.toggle("Sadece optimize modeller", value=False)

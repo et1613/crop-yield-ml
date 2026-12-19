@@ -37,7 +37,7 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 
 ## 5. Çapraz doğrulama (cross-validation)
 - **k-katlı (k-fold):** Veri k parçaya bölünür; her seferinde biri doğrulama, kalanı eğitim. Sonuç k skorun ortalaması.
-- **TimeSeriesSplit:** Katlar zaman sırasını korur; her katta model sadece geçmiş yıllarla eğitilip sonraki yıllarda doğrulanır.
+- **TimeSeriesSplit:** Katlar zaman sırasını korur; her katta model sadece geçmiş yıllarla eğitilip sonraki yıllarda doğrulanır. Projede yıl bazında uygulanıyor (`YearTimeSeriesSplit`): sklearn'ün sürümü satır sayısına göre böldüğü için kat sınırındaki bir yılı ikiye bölüyordu (aynı yıl hem eğitimde hem doğrulamada = sızıntı).
 - **Neden:** Tek bir ayrıma göre değil, birden fazla ayrıma göre daha güvenilir performans tahmini. Hiperparametre seçerken test setine dokunmamak için kullanılır.
 **Sınav:** *"Test seti ile doğrulama seti farkı?"* → Doğrulama seti model ve parametre seçmek için, test seti en sonda bir kez, tarafsız performans ölçümü için kullanılır.
 
@@ -165,10 +165,10 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 | En önemli öznitelik | Ürün tipi (patates ≈ %32), sonra pestisit (≈ %10) |
 
 **Sınavda sorulabilecek "neden" soruları:**
-- **"Optimize karar ağacı neden testte varsayılandan kötü?"** CV, 1990–2009 içindeki doğrulama katlarında optimize eder; test dönemi farklı. Ayrıca fark küçük (2,49 ve 2,59).
+- **"Optimize karar ağacı neden testte varsayılandan kötü?"** CV, 1990–2009 içindeki doğrulama katlarında optimize eder; test dönemi farklı. Ayrıca fark küçük (2,49 ve 2,55).
 - **"KNN neden iklim senaryosunda düz çizgi veriyor?"** Ülke ve ürün one-hot farkı büyük bir mesafe cezası getiriyor. En yakın 2 komşu hep aynı ülke-ürünün geçmiş yılları; sıcaklık değişince bu kayıtların hepsine aynı mesafe ekleniyor ve komşular değişmiyor.
 - **"Ağaç neden aralık dışında sabit tahmin verir?"** Yaprak değeri, o bölgedeki eğitim örneklerinin ortalamasıdır. 40 °C, en uçtaki bölgeye (> 30 °C) düşer ve tahmin değişmez.
-- **"CV RMSE (1,70) neden test RMSE'sinden (2,16) düşük?"** Doğrulama katları eğitim yıllarına daha yakın. Test yılları 1–4 yıl uzakta ve verim trendi arttıkça modeller eksik tahmin yapıyor.
+- **"CV RMSE (1,69) neden test RMSE'sinden (2,16) düşük?"** Doğrulama katları eğitim yıllarına daha yakın. Test yılları 1–4 yıl uzakta ve verim trendi arttıkça modeller eksik tahmin yapıyor.
 
 
 ## 19. Projede geçen ek kavramlar (ne / neden / nasıl sorulur)
@@ -181,5 +181,5 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 | Log dönüşümü (`log1p`) | log(1 + x); sağa çarpık dağılımı sıkıştırır | Hedef (çarpıklık 2,08 → 0,36), pestisit ve yağış | "Neden log(x) değil log(1+x)?" (0 değerinde tanımsız olmasın) |
 | One-hot encoding | Her kategori için 0/1 kolonu | `Area`, `Item`, iklim kümesi; `handle_unknown="ignore"` ile yeni ülke çökmez | "Label encoding yerine neden one-hot?" (sıralama ilişkisi uydurmamak için) |
 | Rastgele ve zamansal ayrım | Rastgele: satırlar karışık; zamansal: geçmiş → gelecek | Rastgele ayrım komşu yılları sızdırır, KNN hatası %41 düşük görünür | "Zaman serisinde neden rastgele ayrım yapılmaz?" |
-| CV ile test farkı | CV eğitim içi tahmindir, test bağımsız dönemdir | Optimize ağaç testte %3,8 kötü çıktı; CV iyimser (kat sınırında aynı yıl iki tarafa düşebiliyor) | "Hiperparametre araması test başarısını garanti eder mi?" |
+| CV ile test farkı | CV eğitim içi tahmindir, test bağımsız dönemdir | Optimize ağaç testte %2,3 kötü çıktı. Eski CV kat sınırında aynı yılı iki tarafa bölüyordu; yıl bazlı CV ile düzeltildi | "Hiperparametre araması test başarısını garanti eder mi?" |
 | Bagging | Bootstrap örneklerle çok model eğitip ortalama almak | Random Forest variance'ı düşürür; tek ağaçtan daha kararlı | "Random Forest tek ağaçtan neden daha iyi genelleyebilir?" |
