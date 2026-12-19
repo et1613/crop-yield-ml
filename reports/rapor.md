@@ -153,15 +153,30 @@ Temizlik `src/data.py` içinde, öznitelik dönüşümleri bir scikit-learn `Pip
 
 ## 4. Yöntemler ve modeller
 
-Beş model aynı ön işleme hattını kullanır (`src/train.py`):
+Beş model aynı ön işleme hattını ve aynı hedef dönüşümünü kullanır (`src/train.py::make_pipeline`). Derin öğrenme ve zaman serisi modelleri (ARIMA, LSTM) kapsam dışıdır; sadece scikit-learn kullanıldı.
 
-| Model | Neden seçildi | Ders konusu |
-|---|---|---|
-| Lineer Regresyon | Temel model (baseline), yorumlanabilir | W5 |
-| Polinom Regresyon + Ridge | Doğrusal olmayan ilişki, düzenlileştirme ile overfitting kontrolü | W5 |
-| KNN Regresyon | Örnek tabanlı, "benzer ülke-ürün-yıl" mantığı | W7 |
-| Karar Ağacı | Etkileşimleri yakalar, kurallarla okunabilir | W6 |
-| Random Forest | Ağaçların topluluğu (bagging), variance'ı düşürür | W6 |
+| Kod adı | Model | Ne öğrenir | Projedeki rolü | Ders |
+|---|---|---|---|---|
+| `linear` | Lineer Regresyon | Öznitelikler için toplamsal katsayılar | Temel model (baseline), yorumlanabilir | W5 |
+| `poly_ridge` | Polinom + Ridge | Sayısal özniteliklerin kare ve çarpım terimleri, L2 cezası | Bias-variance ve düzenlileştirme tartışması | W5 |
+| `knn` | KNN Regresyon | Model öğrenmez; en yakın k kaydın ortalaması | Örnek tabanlı öğrenme, ölçeklemenin etkisi | W7 |
+| `tree` | Karar Ağacı | Eşik kurallarından oluşan ağaç | Etkileşimleri yakalar, kurallarla okunabilir | W6 |
+| `random_forest` | Random Forest | Bootstrap örneklerle eğitilmiş ağaçların ortalaması | Topluluk (bagging), variance'ı düşürür | W6 uzantısı |
+
+**Ortak yapı:** `TransformedTargetRegressor( Pipeline[ prep → model ] )`
+- `prep`: iklim kümesi (`ClimateClusterer`) + `ColumnTransformer` (one-hot; `log1p` → `StandardScaler`). Pipeline'ın içinde olduğu için her fit'te, çapraz doğrulama katları dahil, sadece eğitim verisiyle öğrenir.
+- Hedef `log1p(verim)` ile eğitilir, tahmin `expm1` ile t/ha'ya geri çevrilir. Uygulama tahmini ayrıca 0'da kırpar; test setinde hiçbir model negatif tahmin üretmedi.
+- Rastgelelik içeren her parça `random_state = 42` ile sabit: karar ağacı, Random Forest ve K-means.
+
+**Modele özgü ayrıntılar:**
+- **Polinom + Ridge:** `PolynomialFeatures` sadece 4 sayısal kolona uygulanır (derece 2'de 14 kolon). One-hot kolonlara uygulansaydı ülke × ürün çarpımlarından yüzlerce seyrek kolon çıkardı. Bu yüzden model ülke-ürün etkileşimini yakalayamaz; sonuçlardaki zayıflığın nedeni budur (Bölüm 6).
+- **KNN:** Mesafe tabanlı olduğu için ölçeklemeye duyarlı. Aynı model ölçeklemesiz (`scale=False`) de eğitildi: test RMSE 2,162'den 2,418'e çıktı (%12 kötü).
+- **Karar ağacı:** Ayrıca derinliği 3 ile sınırlı bir ağaç çizildi (Bölüm 6, öznitelik önemi). Amaç tahmin değil, modelin kurallarını göstermek.
+- **Random Forest:** En iyi sürüm 350 ağaçlı. Model dosyası ≈ 96 MB olduğu için repoya eklenmedi (Bölüm 8).
+
+**Varsayılan ve optimize sürümler:** Her model iki kez eğitildi. Varsayılan sürüm scikit-learn'ün varsayılan ayarlarını kullanır (polinom modelde derece 2 ve α = 1). Optimize sürüm Bölüm 5'teki aramanın seçtiği ayarlarla eğitilir. İkisi de raporlandı (Bölüm 5 ve 6).
+
+**Kayıtlı dosyalar:** `python -m src.train` optimize modelleri `models/<kod adı>.joblib` olarak, zamansal testte en iyi olanı ayrıca `models/best_model.joblib` olarak kaydeder. Uygulama ve değerlendirme kodu bu dosyaları okur. Testler, kayıtlı dosyaların koddaki tanımla aynı yapıda olduğunu ve diske yazıp geri okumanın tahminleri değiştirmediğini doğrular.
 
 Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıldı (Bölüm 3).
 
@@ -325,7 +340,7 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 - **Kaynak ve lisans:** Veri FAO ve Dünya Bankası kaynaklı Kaggle derlemesidir (World Bank Dataset Terms of Use). Ham veri repoya konmadı.
 - **Ekstrapolasyon sınırı:** Ağaç ve KNN modelleri eğitim aralığı dışında tahmin üretemiyor (sabit veya düz). Artan verim trendini geleceğe taşıyamıyor; tahmin ufku uzadıkça eksik tahmin büyüyor.
 - **Korelasyon, nedensellik değil:** İklim senaryosu bir iklim modeli değil, veride öğrenilmiş ilişkilerin bir yansıması.
-- **Model boyutu:** Random Forest model dosyası (≈ 92 MB) GitHub sınırları nedeniyle repoya eklenmedi; `python -m src.train` ile yeniden üretilir. Uygulama bu dosya olmadan da çalışır.
+- **Model boyutu:** Random Forest model dosyası (≈ 96 MB) GitHub sınırlarına çok yakın olduğu için (50 MB'ta uyarı, 100 MB'ta ret) repoya eklenmedi; `python -m src.train` ile yeniden üretilir. Uygulama bu dosya olmadan da çalışır.
 
 **Verinin güncelliği:** Veri 2013'te bitiyor, yani bugün için eski. Bu durum projenin sonuçlarını geçersiz kılmaz, ama neyi iddia edebileceğini sınırlar:
 - **Geçerli olan:** Raporlanan başarı (R² 0,939, RMSE 2,16 t/ha), modelin *eğitimde görmediği yılları* ne kadar iyi tahmin ettiğinin ölçüsüdür. Zamansal ayrım bu durumu verinin kendi içinde taklit eder (1990–2009 → 2010–2013). Projenin asıl katkısı olan yöntem (sızıntısız ön işleme, yıl bazlı çapraz doğrulama, karşılaştırma) verinin yaşından bağımsızdır.

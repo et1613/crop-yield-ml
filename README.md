@@ -56,10 +56,10 @@ Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham v
 python -m src.train                # 5 modeli eğitir ve optimize eder (~5 dk); models/ ve reports/metrics.json'u yazar
 python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
 streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
-pytest                             # 83 test
+pytest                             # 100 test
 ```
 
-> **Not:** `models/random_forest.joblib` dosyası yaklaşık 92 MB olduğu için repoya eklenmedi (GitHub dosya sınırı). Uygulama bu dosya olmadan da çalışır; diğer 4 model ve en iyi model (KNN) repoda var. Random Forest'ı da kullanmak için bir kez `python -m src.train` çalıştırın.
+> **Not:** `models/random_forest.joblib` dosyası yaklaşık 96 MB olduğu için repoya eklenmedi (GitHub 50 MB üstünde uyarır, 100 MB'ta reddeder; her yeniden eğitim repoyu da büyütürdü). Uygulama bu dosya olmadan da çalışır; diğer 4 model ve en iyi model (KNN) repoda var. Random Forest'ı da kullanmak için bir kez `python -m src.train` çalıştırın.
 
 Notebook'lar (`notebooks/01_eda.ipynb`, `notebooks/02_modelleme.ipynb`) çıktılarıyla birlikte kayıtlı. Yeniden çalıştırmak için (Random Forest grafikleri için önce `python -m src.train`):
 

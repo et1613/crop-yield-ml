@@ -29,7 +29,7 @@ def load_artifacts(models_dir: Path, report_path: Path) -> tuple[dict, dict] | N
     """Eğitilmiş modelleri ve metrics.json'u yükler.
 
     metrics.json veya en iyi modelin dosyası yoksa None döner (sayfa uyarı gösterir).
-    Diğer model dosyalarından eksik olan atlanır: Random Forest dosyası (~96 MB) GitHub'a
+    Diğer model dosyalarından eksik olan atlanır: Random Forest dosyası (≈ 96 MB) GitHub'a
     konmadığı için repo klonlandığında sadece yeniden eğitilince gelir.
     """
     models_dir, report_path = Path(models_dir), Path(report_path)

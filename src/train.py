@@ -82,6 +82,18 @@ def cv_splitter(n_splits: int = 5) -> YearTimeSeriesSplit:
 
 
 def _estimator(name: str):
+    """Modelin kendisi (ön işleme hariç). Rolleri:
+
+    - linear: Lineer Regresyon, temel model (W5)
+    - poly_ridge: Polinom + Ridge; bias-variance ve düzenlileştirme (W5). Polinom terimleri
+      ön işlemede sadece 4 sayısal kolona eklenir, one-hot kolonlara eklenmez.
+    - knn: KNN Regresyon; mesafe tabanlı, ölçeklemenin etkisi scale=False ile gösterilir (W7)
+    - tree: Karar Ağacı; yorumlanabilir kurallar, derinlik 3'lük görselleştirme (W6)
+    - random_forest: Random Forest; ağaç topluluğu (bagging) (W6 uzantısı)
+
+    Rastgelelik içeren modeller (ağaç, orman) RANDOM_STATE ile sabitlenir. Ridge'in varsayılan
+    çözücüsü rastgelelik kullanmaz, bu yüzden tohum gerekmez.
+    """
     return {
         "linear": LinearRegression(),
         "poly_ridge": Ridge(alpha=1.0),
@@ -94,7 +106,14 @@ def _estimator(name: str):
 def make_pipeline(
     name: str, use_cluster: bool = True, scale: bool = True, n_clusters: int = N_CLUSTERS
 ) -> TransformedTargetRegressor:
-    """Ön işleme + model. Hedef log1p ile eğitilir, tahmin expm1 ile t/ha'ya geri çevrilir."""
+    """Ön işleme + model. Hedef log1p ile eğitilir, tahmin expm1 ile t/ha'ya geri çevrilir.
+
+    Not: sklearn.pipeline.make_pipeline ile karıştırılmasın; bu, projenin kendi fonksiyonudur.
+    Yapı: TransformedTargetRegressor(Pipeline[prep → model]). prep, iklim kümesi + ColumnTransformer'dır
+    ve her fit'te sadece kendisine verilen (eğitim) veriyle öğrenir. check_inverse=False: log1p ve
+    expm1 birbirinin tam tersi olduğu için sklearn'ün örnekleme kontrolüne gerek yok.
+    Uygulama tahmini ayrıca 0'da kırpar (expm1 teorik olarak -1 ile 0 arası verebilir).
+    """
     prep = build_preprocessor(
         use_cluster=use_cluster,
         poly_degree=2 if name == "poly_ridge" else None,
