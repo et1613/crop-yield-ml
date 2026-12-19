@@ -12,20 +12,32 @@
 
 **Motivasyon:** Gıda güvenliği, hangi ülkede hangi üründen ne kadar verim alınacağını önceden kestirebilmeye bağlıdır. İklim değişikliğiyle sıcaklık ortalamaları yükseldikçe "sıcaklık 1–2 °C artarsa verim nasıl etkilenir?" sorusu da önem kazanıyor. Bu proje, geçmiş verilerden verim tahmini yapan ve böyle bir senaryoyu deneyebilen bir araç geliştirmeyi amaçlar. Sınırlarını da açıkça ortaya koyar: model korelasyon öğrenir, nedensel bir iklim modeli değildir.
 
-Tarımsal verim; iklim, tarım girdileri ve ülkenin tarımsal gelişmişliğine bağlıdır. Bu projede bir ülkede belirli bir ürünün **hektar başına verimi (t/ha)**, şu bilgilerden tahmin edilir:
+Tarımsal verim; iklim, tarım girdileri ve ülkenin tarımsal gelişmişliğine bağlıdır.
 
-- ülke
-- ürün
-- yıl
-- yıllık yağış
-- ortalama sıcaklık
-- pestisit kullanımı
+**Problem tanımı (denetimli regresyon):** Bir ülkede belirli bir ürünün belirli bir yıldaki **hektar başına verimi** tahmin edilir. Hedef sürekli bir sayı olduğu için problem bir **regresyon** problemidir.
 
-**Problem tipi:** Hedef değişken sürekli bir sayı olduğu için problem bir **regresyon** problemidir.
+| Rol | Kolon | Açıklama |
+|---|---|---|
+| Hedef (y) | `yield_t_ha` | `hg/ha_yield / 10.000` (hektogram/hektar → ton/hektar) |
+| Girdi | `Area` | ülke (kategorik, 101 değer) |
+| Girdi | `Item` | ürün (kategorik, 10 değer) |
+| Girdi | `Year` | yıl (1990–2013) |
+| Girdi | `average_rain_fall_mm_per_year` | yıllık ortalama yağış (mm) |
+| Girdi | `pesticides_tonnes` | ülkenin toplam pestisit kullanımı (ton) |
+| Girdi | `avg_temp` | ortalama sıcaklık (°C) |
 
-**Kullanım senaryosu:** Geçmiş yıllarla eğitilmiş bir model, *gelecek* yılların verimini tahmin eder. Bu nedenle değerlendirme zamansal ayrımla yapıldı: modeller 1990–2009 verisiyle eğitildi ve 2010–2013 yıllarında test edildi.
+**Kullanım senaryosu ve değerlendirme:** Geçmiş yıllarla eğitilmiş bir model *gelecek* yılların verimini tahmin eder. Bu yüzden birincil değerlendirme **zamansal ayrımla** yapıldı: modeller 1990–2009 verisiyle eğitildi ve 2010–2013 yıllarında test edildi. Sadece rastgele ayrım kullanılmamasının iki nedeni var:
+1. Verim zamanla artıyor ve aynı ülke-ürünün komşu yılları birbirine çok benziyor. Rastgele ayrımda test yılının bir önceki ve bir sonraki yılı eğitimde kalır; model geleceği tahmin etmek yerine komşu yıllardan "ezberler".
+2. Rastgele ayrım, uygulamanın gerçek kullanımını (geçmişle eğit, ileriyi tahmin et) temsil etmez.
 
-**Türkiye odağı:** Veride Türkiye için 6 ürün var (mısır, patates, pirinç, soya ve buğday 23 yıl, sorgum 10 yıl). Uygulama varsayılan olarak Türkiye ile açılır.
+Rastgele ayrım sonucu yine de karşılaştırma için raporlandı (bölüm 6): aradaki fark ezber etkisinin sayısal kanıtıdır.
+
+**Kapsam:**
+- Sadece Kaggle'daki `yield_df.csv` kullanıldı; dış kaynaklarla veri zenginleştirme yapılmadı.
+- Derin öğrenme ve zaman serisi modelleri (ARIMA, LSTM) kapsam dışı; derste işlenen klasik ML yöntemleri kullanıldı.
+- Web uygulamasında kullanıcı hesabı, veritabanı veya kimlik doğrulama yok; uygulama eğitilmiş modelleri diskten okur.
+
+**Türkiye odağı:** Veride Türkiye var: 6 ürün, temizlik sonrası 125 satır. Mısır, patates, pirinç, soya ve buğday 23 yıl (1990–2013, 2003 hariç), sorgum 10 yıl (2004–2013). Uygulama varsayılan olarak Türkiye ile açılır. Veri değişir de Türkiye bulunmazsa uygulama hata vermez: alfabetik ilk ülkeyi açar ve bunu bir notla belirtir. Ürün listesi her zaman seçilen ülkede verisi olan ürünlerle sınırlıdır.
 
 **Hedefler:**
 1. En az üç algoritmayı (projede beş) aynı ön işleme hattıyla karşılaştırmak.
@@ -35,21 +47,33 @@ Tarımsal verim; iklim, tarım girdileri ve ülkenin tarımsal gelişmişliğine
 
 ## 2. Veri seti ve keşifsel analiz
 
-Kullanılan dosya: `yield_df.csv`. FAO (verim, pestisit) ve Dünya Bankası (yağış, sıcaklık) verilerinin birleştirilmiş hâli.
+**Kaynak:** [Crop Yield Prediction Dataset (Kaggle, patelris)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). Kullanılan dosya `yield_df.csv`. Veri, FAO (verim, pestisit) ve Dünya Bankası (yağış, sıcaklık) verilerinin birleştirilmiş hâlidir. Kaggle sayfasında lisans **World Bank Dataset Terms of Use** olarak belirtiliyor; kaynaklar bu raporda ve README'de anılıyor.
 
-| Özellik | Değer |
+**Verinin elde edilmesi:** Kaggle indirmesi hesap gerektirir. ZIP sayfadan elle indirilip `data/raw/` klasörüne açılır. Ham veri ve Kaggle API anahtarı repoya konmaz (`data/raw/` `.gitignore`'da). Repoda sadece uygulamanın bulutta çalışması için türetilmiş temiz tablo (`data/processed/yield_clean.csv`) bulunur.
+
+**Ölçülen veri özellikleri** (`src/data.py::data_checks`, gerçek `yield_df.csv` üzerinde; aynı değerler `tests/test_data.py` içinde testle sabitlendi):
+
+| Kontrol | Değer |
 |---|---|
-| Ham satır | 28.242 |
-| Temizlik sonrası satır | 13.130 |
+| Ham boyut | 28.242 satır × 8 kolon (ilk kolon `Unnamed: 0` indeks) |
+| Beklenen kolonlar | Hepsi mevcut |
+| Eksik değer | 0 |
+| Birebir kopya satır | 2.310 |
+| Tekrar eden *(ülke, ürün, yıl)* anahtarı (kopyalar silindikten sonra) | 12.802 satır; bir anahtar en çok 19 satır |
+| Temizlik sonrası | 13.130 satır (eğitim 10.775, test 2.355) |
+| Yıllar | 1990–2013, **2003 yok** |
 | Ülke / ürün | 101 / 10 |
-| Yıllar | 1990–2013 (2003 verisi yok) |
-| Eksik değer | Yok |
-| Hedef | `hg/ha_yield` → t/ha (÷10.000) |
+| Yağış ülke başına yıllar boyu sabit mi? | Evet |
+| Pestisit aynı ülke-yılda bütün ürünlerde aynı mı? | Evet |
+| Türkiye var mı? | Evet: 6 ürün (mısır, patates, pirinç, sorgum, soya, buğday) |
+| Sadece test yıllarında görülen ülke | Sudan (2012–2013) |
+| Hedef aralığı | 0,005–50,14 t/ha |
 
-**Önemli veri bulguları (doğrulama kontrolleri):**
-- **Kopya satırlar:** 2.310 satır birebir kopya. Ayrıca 12.802 satır aynı *(ülke, ürün, yıl)* anahtarını tekrar ediyor. Bunlar aynı kayıt, sadece sıcaklık farklı: sıcaklık şehir bazında birleştirildiği için bir anahtar 19 kez tekrarlanabiliyor.
+**Önemli veri bulguları:**
+- **Kopya satırlar:** 2.310 satır birebir kopya. Ayrıca 12.802 satır aynı *(ülke, ürün, yıl)* anahtarını tekrar ediyor. Bunlar aynı kayıt, sadece sıcaklık farklı: veri seti hazırlanırken sıcaklık istasyon/şehir bazında birleştirilmiş. 26 büyük ülkede (Hindistan, Brezilya, Meksika, Türkiye…) bir anahtar 19 satıra kadar çıkıyor; aynı anahtardaki sıcaklıklar arasındaki fark ortanca 4,5 °C, en fazla 10,6 °C.
 - **Yağış ülke başına sabit:** Her ülkenin bütün yıllarında aynı değer var, yani yıllık bir ölçüm değil, uzun dönem ortalaması.
 - **Pestisit ürüne özel değil:** Aynı ülke ve yıl için bütün ürünlerde aynı; ülkenin toplam kullanımı.
+- **Sudan eğitimde yok:** Sadece 2012–2013'te bulunduğu için modeller bu ülkeyi eğitimde hiç görmedi. One-hot kodlayıcı bilinmeyen ülkeyi yok sayar (`handle_unknown="ignore"`); tahmin ürün, iklim kümesi ve sayısal girdilerden gelir.
 
 **Keşifsel analiz (`notebooks/01_eda.ipynb`):**
 
@@ -279,7 +303,10 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 **Kısıtlar:**
 - **Yağış ülke başına sabit.** Yıllık yağış değişimi modellenemiyor; yağış aslında "ülke" bilgisinin bir parçası.
 - **Pestisit ülke toplamı.** Ürüne özel değil ve ülkenin büyüklüğüyle karışık.
-- **Veri 2013'te bitiyor; 2003 yılı eksik.**
+- **Sıcaklık birleştirme etkisi.** Büyük ülkelerde birden çok istasyonun sıcaklığı ortalandı (aynı kayıtta fark ortanca 4,5 °C). Ülke ortalaması, ürünün gerçekten yetiştiği bölgenin iklimini temsil etmeyebilir.
+- **Veri 2013'te bitiyor; 2003 yılı eksik.** 2013 sonrası her tahmin ekstrapolasyondur.
+- **Eğitimde görülmeyen ülke:** Sudan sadece test yıllarında var; bu ülkedeki hata, modelin yeni bir ülkeye genelleme gücünü gösterir.
+- **Kaynak ve lisans:** Veri FAO ve Dünya Bankası kaynaklı Kaggle derlemesidir (World Bank Dataset Terms of Use). Ham veri repoya konmadı.
 - **Ekstrapolasyon sınırı:** Ağaç ve KNN modelleri eğitim aralığı dışında tahmin üretemiyor (sabit veya düz). Artan verim trendini geleceğe taşıyamıyor; tahmin ufku uzadıkça eksik tahmin büyüyor.
 - **Korelasyon, nedensellik değil:** İklim senaryosu bir iklim modeli değil, veride öğrenilmiş ilişkilerin bir yansıması.
 - **Model boyutu:** Random Forest model dosyası (≈ 92 MB) GitHub sınırları nedeniyle repoya eklenmedi; `python -m src.train` ile yeniden üretilir. Uygulama bu dosya olmadan da çalışır.

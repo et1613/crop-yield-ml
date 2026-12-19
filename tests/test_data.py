@@ -80,3 +80,74 @@ def test_load_clean_missing_both_raises(tmp_path):
 
     with pytest.raises(FileNotFoundError):
         load_clean(tmp_path / "a.csv", tmp_path / "b.csv")
+
+
+# --- Problem tanımı / veri seti doğrulama -------------------------------------------------
+
+def test_data_checks_schema_and_shape(toy_df):
+    checks = data_checks(toy_df)
+    assert checks["n_cols"] == 8
+    assert checks["missing_columns"] == []
+    assert checks["max_rows_per_key"] == 2  # Brazil/Wheat/2005: şehir bazlı iki sıcaklık
+    assert checks["pesticides_constant_per_country_year"] is True
+    assert checks["missing_years"] == []
+
+
+def test_data_checks_reports_missing_year(toy_df):
+    checks = data_checks(toy_df[toy_df.Year != 2003])
+    assert checks["missing_years"] == [2003]
+
+
+def test_data_checks_turkey_items(toy_df):
+    checks = data_checks(toy_df)
+    assert checks["turkey_items"] == ["Maize", "Wheat"]
+
+
+def test_data_checks_without_turkey(toy_df):
+    checks = data_checks(toy_df[toy_df.Area != "Turkey"])
+    assert checks["has_turkey"] is False
+    assert checks["turkey_items"] == []
+    assert checks["n_countries"] == 2
+
+
+def test_data_checks_test_only_countries(toy_df):
+    late = toy_df[toy_df.Area == "Albania"].assign(Area="Sudan")
+    late = late[late.Year >= 2010]
+    checks = data_checks(pd.concat([toy_df, late], ignore_index=True))
+    assert checks["test_only_countries"] == ["Sudan"]
+
+
+def test_load_raw_rejects_missing_column(toy_df, tmp_path):
+    from src.data import load_raw
+
+    path = tmp_path / "eksik.csv"
+    toy_df.drop(columns=["avg_temp"]).to_csv(path, index=False)
+    with pytest.raises(ValueError, match="avg_temp"):
+        load_raw(path)
+
+
+def test_data_checks_flags_missing_column(toy_df):
+    assert data_checks(toy_df.drop(columns=["pesticides_tonnes"]))["missing_columns"] == ["pesticides_tonnes"]
+
+
+from src.config import RAW_CSV  # noqa: E402
+
+
+@pytest.mark.skipif(not RAW_CSV.exists(), reason="ham veri (data/raw/yield_df.csv) yok")
+def test_real_dataset_matches_documented_facts():
+    """Rapor, README ve tasarım dokümanındaki sayılar gerçek veriyle aynı kalmalı."""
+    from src.data import load_raw
+
+    raw = load_raw()
+    checks = data_checks(raw)
+    assert (checks["n_rows"], checks["n_cols"]) == (28242, 8)
+    assert checks["n_missing"] == 0
+    assert checks["n_exact_duplicates"] == 2310
+    assert checks["n_key_duplicates"] == 12802
+    assert checks["max_rows_per_key"] == 19
+    assert (checks["year_min"], checks["year_max"], checks["missing_years"]) == (1990, 2013, [2003])
+    assert (checks["n_countries"], checks["n_items"]) == (101, 10)
+    assert checks["rain_constant_per_country"] and checks["pesticides_constant_per_country_year"]
+    assert checks["turkey_items"] == ["Maize", "Potatoes", "Rice, paddy", "Sorghum", "Soybeans", "Wheat"]
+    assert checks["test_only_countries"] == ["Sudan"]
+    assert len(clean(raw)) == 13130

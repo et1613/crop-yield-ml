@@ -12,22 +12,37 @@ Dönem projesi gereği Kaggle'dan seçilen bir veri setiyle en az üç ML algori
 
 Proje aynı zamanda final sınavına hazırlıktır: sınav soruları projede kullanılan yöntemlerden gelecek. Bu yüzden her yöntem seçimi gerekçesiyle belgelenir ve derste işlenen algoritmalar (W5 regresyon, W6 karar ağacı, W7 KNN, W8 kümeleme) önceliklidir.
 
-**Problem:** Ülke, ürün, yıl, yıllık ortalama yağış, ortalama sıcaklık ve pestisit kullanımından **hektar başına ürün verimini (t/ha) tahmin eden regresyon problemi.** Motivasyon: gıda güvenliği ve iklim değişikliğinin tarıma etkisi.
+**Problem:** Denetimli regresyon. Hedef `yield_t_ha = hg/ha_yield / 10000` (t/ha). Girdiler: `Area`, `Item`, `Year`, `average_rain_fall_mm_per_year`, `pesticides_tonnes`, `avg_temp`. Motivasyon: gıda güvenliği ve verimin iklime duyarlılığı ("sıcaklık 1–2 °C artarsa verim nasıl etkilenir?").
+
+**Neden zamansal ayrım:** Uygulamanın kullanımı "geçmişle eğit, ileriyi tahmin et"tir. Verim zamanla arttığı için aynı ülke-ürünün komşu yılları birbirine çok benzer; rastgele ayrım bu komşuları eğitim ve teste dağıtıp skoru şişirir. Bu yüzden birincil değerlendirme 1990–2009 eğitim / 2010–2013 test ayrımıyla yapılır, rastgele ayrım sadece karşılaştırma için raporlanır.
 
 ## 2. Veri seti
 
 - **Kaynak:** [Crop Yield Prediction Dataset — Kaggle (patelris)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). Orijinal kaynak FAO ve Dünya Bankası. Lisans: World Bank Dataset Terms of Use.
 - **Kullanılacak dosya:** `yield_df.csv`. Diğer 4 ham dosya (`pesticides.csv`, `rainfall.csv`, `temp.csv`, `yield.csv`) sadece doğrulama ve gerekirse yeniden birleştirme için kullanılır.
-- **Boyut:** 28.242 satır, 1990–2013, 10 ürün.
+- **Boyut:** 28.242 satır × 8 kolon, 1990–2013 (2003 yok), 101 ülke, 10 ürün.
 - **Kolonlar:** `Unnamed: 0` (index, atılacak), `Area` (ülke), `Item` (ürün), `Year`, `hg/ha_yield` (**hedef**), `average_rain_fall_mm_per_year`, `pesticides_tonnes`, `avg_temp`.
 
 **İndirme:** Kaggle indirmeleri hesap ister. Kullanıcı ZIP'i Kaggle sayfasından kendisi indirip `data/raw/` klasörüne açar. Kaggle API kullanılacaksa API token'ı kullanıcı kendisi kurar; token repoya konmaz.
 
-**İndirince ilk doğrulanacaklar** (sonuçlar EDA notebook'una ve rapora yazılır):
-1. Türkiye (`Turkey`) veride var mı? Yoksa varsayılan ülke olarak verideki başka bir ülke seçilir ve "Türkiye senaryosu" uygulamadan çıkarılır.
-2. Tekrarlı satırlar: Aynı (Area, Item, Year) için birden fazla satır var mı? (Sıcaklık verisi şehir bazlı olduğu için olabilir.)
-3. Yağış her ülke için yıllar boyu sabit mi?
-4. Pestisit ürüne özel değil, ülke toplamı. Bu bir kısıt olarak raporda yer alır.
+**Doğrulama sonuçları** (17 Aralık'ta planlanan kontroller; `src/data.py::data_checks` gerçek veride ölçtü, değerler `tests/test_data.py::test_real_dataset_matches_documented_facts` ile sabitlendi):
+
+| Kontrol | Sonuç |
+|---|---|
+| Kolonlar | Beklenen 7 kolon + `Unnamed: 0` indeks; eksik kolon yok (`load_raw` eksikte hata verir) |
+| Eksik değer | 0 |
+| Birebir kopya | 2.310 satır |
+| Tekrar eden (Area, Item, Year) | 12.802 satır, bir anahtar en çok 19 satır (sıcaklık şehir/istasyon bazlı birleştirilmiş) |
+| Temizlik sonrası | 13.130 satır (eğitim 10.775, test 2.355) |
+| Yıllar | 1990–2013, 2003 yok |
+| Yağış ülke başına sabit mi? | Evet (uzun dönem ortalaması) |
+| Pestisit ülke-yıl başına bütün ürünlerde aynı mı? | Evet (ülke toplamı, ürüne özel değil) |
+| Türkiye var mı? | Evet: 6 ürün, 125 satır (sorgum sadece 2004–2013) |
+| Sadece testte görülen ülke | Sudan (2012–2013) |
+
+Türkiye bulunduğu için B planı (Türkiye senaryosunu kaldırmak) gerekmedi. Uygulama yine de Türkiye yoksa alfabetik ilk ülkeye düşer ve bunu notla gösterir (`app/utils.py::default_country`, `country_fallback_note`).
+
+**Yapısal kısıtlar:** pestisit ülke toplamıdır; yağış yıllık değil sabittir; büyük ülkelerde sıcaklık birden çok istasyonun ortalamasıdır; veri 2013'te biter.
 
 ## 3. Hedefler, kapsam dışı olanlar, başarısızlık sayılacak durumlar
 
@@ -52,6 +67,7 @@ Proje aynı zamanda final sınavına hazırlıktır: sınav soruları projede ku
 - **Süre:** 8 gün (17–25 Aralık). Final sınavı da aynı gün.
 - **Araçlar:** Python 3.x, pandas, numpy, scikit-learn, matplotlib/seaborn, joblib, Streamlit. Windows 11 üzerinde çalışmalı.
 - **Ham veri** repoya konmaz (lisans ve boyut nedeniyle). README'de indirme talimatı olur.
+- **Türetilmiş temiz tablo** (`data/processed/yield_clean.csv`, ≈ 0,8 MB) repoya eklendi: Streamlit Cloud'da ham veri olmadan uygulamanın açılabilmesi için. `data/processed/` altındaki diğer her şey `.gitignore`'da.
 - **Teslim:** Kaynak kod, Kaggle linki, rapor ve README.md GitHub reposunda olmalı. E-postaya dosya eklenmez.
 
 ## 5. Yaklaşımlar
@@ -114,7 +130,7 @@ Karar: **Streamlit.** Kullanıcı seçti, süreye en uygun olan bu.
 - **En iyi model:** Zamansal test setinde en düşük RMSE. `models/best_model.joblib` olarak kaydedilir. Uygulamada model seçimi için tüm optimize modeller de kaydedilir.
 
 ### 6.5 Web uygulaması (Streamlit, çok sayfalı)
-1. **Tahmin:** Ülke (varsayılan Türkiye, veride varsa), ürün, yıl, yağış, sıcaklık ve pestisit girişi. Seçilen ülkenin son yılındaki değerler forma otomatik dolar. Çıktı: tahmini verim (t/ha), o ülke ve ürünün geçmiş ortalamasıyla karşılaştırma. Kullanıcı tahmin modelini açılır menüden seçer (varsayılan: en iyi model).
+1. **Tahmin:** Ülke (varsayılan Türkiye; yoksa alfabetik ilk ülke ve açıklama notu), ürün (seçilen ülkede verisi olanlar), yıl, yağış, sıcaklık ve pestisit girişi. Seçilen ülkenin son yılındaki değerler forma otomatik dolar. Çıktı: tahmini verim (t/ha), o ülke ve ürünün geçmiş ortalamasıyla karşılaştırma. Kullanıcı tahmin modelini açılır menüden seçer (varsayılan: en iyi model).
 2. **İklim senaryosu:** Seçilen ülke ve ürün için sıcaklık −1 ile +3 °C arası değiştirildiğinde tahmini verim eğrisi. Ekstrapolasyon uyarısı gösterilir.
 3. **Model karşılaştırma:** Metrik tablosu, grafikler, en iyi hiperparametreler.
 4. **Veri keşfi:** Seçilen ülkenin ürün bazında verim trendi, dünya karşılaştırması.
@@ -125,7 +141,7 @@ Uygulama, modelleri ve özet metrikleri diskten (`models/`, `reports/metrics.jso
 ```
 crop-yield-ml/
 ├─ data/raw/              # .gitignore'da; README'de indirme talimatı
-├─ data/processed/        # temizlenmiş veri (.gitignore'da)
+├─ data/processed/        # yield_clean.csv repoda (uygulama için); diğerleri .gitignore'da
 ├─ notebooks/
 │  ├─ 01_eda.ipynb
 │  └─ 02_modelleme.ipynb
@@ -136,12 +152,15 @@ crop-yield-ml/
 │  └─ evaluate.py         # metrikler, grafikler
 ├─ models/                # .joblib dosyaları
 ├─ app/
-│  ├─ utils.py            # yardımcılar (artifact yükleme, tahmin, senaryo)
+│  ├─ utils.py            # yardımcılar (artifact yükleme, tahmin, senaryo, yedek ülke)
+│  ├─ common.py           # sayfaların ortak Streamlit parçaları
+│  ├─ style.py            # tema, CSS ve grafik stili
 │  ├─ Tahmin.py           # Streamlit giriş sayfası
 │  └─ pages/
-│     ├─ 2_Iklim_Senaryosu.py
-│     ├─ 3_Model_Karsilastirma.py
-│     └─ 4_Veri_Kesfi.py
+│     ├─ 2_İklim_Senaryosu.py
+│     ├─ 3_Model_Karşılaştırma.py
+│     └─ 4_Veri_Keşfi.py
+├─ tests/                 # pytest
 ├─ reports/
 │  ├─ figures/
 │  ├─ metrics.json

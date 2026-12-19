@@ -78,7 +78,7 @@
   - `clean(df: pd.DataFrame) -> pd.DataFrame`: `Unnamed: 0` kolonunu atar, tam tekrarları siler, (Area, Item, Year) tekrarlarını `avg_temp` ortalaması alarak birleştirir (diğer kolonlar o grupta sabittir, `first` ile alınır), `yield_t_ha` ekler, `RAW_TARGET` kolonunu korur, index'i sıfırlar, yıla göre sıralar.
   - `temporal_split(df, test_start: int = TEST_START_YEAR) -> tuple[pd.DataFrame, pd.DataFrame]`
   - `random_split(df, test_size: float = 0.2) -> tuple[pd.DataFrame, pd.DataFrame]` (`random_state=42`)
-  - `data_checks(raw: pd.DataFrame) -> dict` anahtarları: `n_rows`, `n_exact_duplicates`, `n_key_duplicates`, `has_turkey: bool`, `rain_constant_per_country: bool`, `n_countries`, `n_items`, `year_min`, `year_max`, `n_missing`.
+  - `data_checks(raw: pd.DataFrame) -> dict` anahtarları: `n_rows`, `n_exact_duplicates`, `n_key_duplicates`, `has_turkey: bool`, `rain_constant_per_country: bool`, `n_countries`, `n_items`, `year_min`, `year_max`, `n_missing`. *(19 Aralık güncellemesi: `n_cols`, `missing_columns`, `max_rows_per_key`, `missing_years`, `pesticides_constant_per_country_year`, `turkey_items`, `test_only_countries` eklendi; `load_raw` eksik kolonda `ValueError` verir.)*
 
 - [ ] **Step 1: Testleri yaz** (`toy_df` ile):
   - `test_clean_removes_duplicates`: temizlik sonrası (Area, Item, Year) tekil; `Brazil` satırının `avg_temp` değeri iki değerin ortalaması.

@@ -53,6 +53,14 @@ def default_country(df: pd.DataFrame) -> str:
     return DEFAULT_COUNTRY if DEFAULT_COUNTRY in countries else countries[0]
 
 
+def country_fallback_note(df: pd.DataFrame) -> str | None:
+    """Türkiye veride yoksa kullanıcıya gösterilecek açıklama; varsa None."""
+    if DEFAULT_COUNTRY in set(df["Area"]):
+        return None
+    return (f"Veride {DEFAULT_COUNTRY} bulunmadığı için varsayılan olarak alfabetik ilk ülke "
+            f"({default_country(df)}) gösteriliyor.")
+
+
 def items_for_country(df: pd.DataFrame, country: str) -> list[str]:
     """Seçilen ülkede verisi olan ürünler (ülkede yetiştirilmeyen ürün seçilemesin diye)."""
     return sorted(df.loc[df["Area"] == country, "Item"].unique())

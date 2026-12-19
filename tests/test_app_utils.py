@@ -158,3 +158,26 @@ def test_scenario_summary_zero_baseline_has_no_percent():
     curve = pd.DataFrame({"delta_temp": [0.0, 1.0], "yield_t_ha": [0.0, 0.0]})
     s = scenario_summary(curve, now=0.0)
     assert s["best_pct"] is None and s["worst_pct"] is None
+
+
+def test_country_fallback_note(toy_df):
+    from app.utils import country_fallback_note
+
+    df = clean(toy_df)
+    assert country_fallback_note(df) is None
+    note = country_fallback_note(df[df.Area != "Turkey"])
+    assert "Turkey" in note and "Albania" in note
+
+
+def test_fallback_country_crops_are_filtered(toy_df):
+    df = clean(toy_df)
+    df = df[(df.Area != "Turkey") & ~((df.Area == "Albania") & (df.Item == "Wheat"))]
+    country = default_country(df)
+    assert country == "Albania"
+    assert items_for_country(df, country) == ["Maize"]
+    # Varsayılan girişler de seçilebilir bir ürünle oluşturulabilmeli
+    assert default_inputs(df, country, "Maize")["Area"] == "Albania"
+
+
+def test_items_for_unknown_country_is_empty(toy_df):
+    assert items_for_country(clean(toy_df), "Atlantis") == []

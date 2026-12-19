@@ -4,9 +4,15 @@ from pathlib import Path
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from src.config import CLEAN_CSV, RANDOM_STATE, RAW_CSV, RAW_TARGET, TARGET, TEST_START_YEAR
+from src.config import CLEAN_CSV, RANDOM_STATE, RAW_CSV, RAW_TARGET, REQUIRED_COLS, TARGET, TEST_START_YEAR
 
 KEYS = ["Area", "Item", "Year"]
+FOCUS_COUNTRY = "Turkey"  # rapordaki odak ülke; veride yoksa uygulama başka ülkeye düşer
+
+
+def missing_columns(df: pd.DataFrame) -> list[str]:
+    """Beklenen şemada olup veride olmayan kolonlar."""
+    return [c for c in REQUIRED_COLS if c not in df.columns]
 
 
 def load_raw(path: Path = RAW_CSV) -> pd.DataFrame:
@@ -15,7 +21,10 @@ def load_raw(path: Path = RAW_CSV) -> pd.DataFrame:
         raise FileNotFoundError(
             f"{path} bulunamadı. Veriyi Kaggle'dan indirip data/raw/ klasörüne açın (README)."
         )
-    return pd.read_csv(path)
+    df = pd.read_csv(path)
+    if missing := missing_columns(df):
+        raise ValueError(f"{path} beklenen kolonları içermiyor: {', '.join(missing)}. Doğru dosya yield_df.csv olmalı.")
+    return df
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
@@ -65,20 +74,39 @@ def random_split(df: pd.DataFrame, test_size: float = 0.2) -> tuple[pd.DataFrame
 
 
 def data_checks(raw: pd.DataFrame) -> dict:
-    """Ham veri hakkında rapora girecek temel kontrolleri döndürür."""
+    """Ham veri hakkında rapora girecek ölçülmüş kontrolleri döndürür.
+
+    Rapor, README ve tasarım dokümanındaki veri sayıları bu fonksiyonun gerçek veride verdiği
+    değerlerdir (tests/test_data.py::test_real_dataset_matches_documented_facts).
+    """
     no_index = raw.drop(columns=["Unnamed: 0"], errors="ignore")
     deduped = no_index.drop_duplicates()
+    years = set(raw["Year"].unique())
+    is_test = raw["Year"] >= TEST_START_YEAR
+    pest_constant = (
+        bool((no_index.groupby(["Area", "Year"])["pesticides_tonnes"].nunique() <= 1).all())
+        if "pesticides_tonnes" in no_index else None
+    )
+    rain_constant = (
+        bool((no_index.groupby("Area")["average_rain_fall_mm_per_year"].nunique() == 1).all())
+        if "average_rain_fall_mm_per_year" in no_index else None
+    )
     return {
         "n_rows": int(len(raw)),
+        "n_cols": int(raw.shape[1]),
+        "missing_columns": missing_columns(raw),
+        "n_missing": int(no_index.isna().sum().sum()),
         "n_exact_duplicates": int(no_index.duplicated().sum()),
         "n_key_duplicates": int(deduped.duplicated(KEYS).sum()),
-        "has_turkey": bool((raw["Area"] == "Turkey").any()),
-        "rain_constant_per_country": bool(
-            (no_index.groupby("Area")["average_rain_fall_mm_per_year"].nunique() == 1).all()
-        ),
-        "n_countries": int(raw["Area"].nunique()),
-        "n_items": int(raw["Item"].nunique()),
+        "max_rows_per_key": int(deduped.groupby(KEYS).size().max()),
         "year_min": int(raw["Year"].min()),
         "year_max": int(raw["Year"].max()),
-        "n_missing": int(no_index.isna().sum().sum()),
+        "missing_years": [y for y in range(int(raw["Year"].min()), int(raw["Year"].max()) + 1) if y not in years],
+        "n_countries": int(raw["Area"].nunique()),
+        "n_items": int(raw["Item"].nunique()),
+        "rain_constant_per_country": rain_constant,
+        "pesticides_constant_per_country_year": pest_constant,
+        "has_turkey": bool((raw["Area"] == FOCUS_COUNTRY).any()),
+        "turkey_items": sorted(raw.loc[raw["Area"] == FOCUS_COUNTRY, "Item"].unique().tolist()),
+        "test_only_countries": sorted(set(raw.loc[is_test, "Area"]) - set(raw.loc[~is_test, "Area"])),
     }

@@ -1,7 +1,7 @@
 """Sayfaların ortak Streamlit parçaları: önbellekli veri/model yükleme ve seçim kutuları."""
 import streamlit as st
 
-from app.utils import MODEL_LABELS, default_country, items_for_country, load_artifacts
+from app.utils import MODEL_LABELS, country_fallback_note, default_country, items_for_country, load_artifacts
 from src.config import MODELS_DIR, REPORTS_DIR
 from src.data import load_clean
 
@@ -41,6 +41,8 @@ def country_item_selectors(df, key: str):
     country = col1.selectbox("Ülke", countries, index=countries.index(default_country(df)), key=f"{key}_country")
     items = items_for_country(df, country)
     item = col2.selectbox("Ürün", items, key=f"{key}_item")
+    if note := country_fallback_note(df):
+        st.caption(note)
     return country, item
 
 

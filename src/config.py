@@ -14,6 +14,8 @@ TARGET = "yield_t_ha"  # model hedefi: ton/hektar (hg/ha / 10000)
 
 CAT_COLS = ["Area", "Item"]
 NUM_COLS = ["Year", "average_rain_fall_mm_per_year", "pesticides_tonnes", "avg_temp"]
+# yield_df.csv'de bulunması gereken kolonlar (ilk kolon "Unnamed: 0" indekstir, zorunlu değil)
+REQUIRED_COLS = CAT_COLS + ["Year", RAW_TARGET] + NUM_COLS[1:]
 
 TEST_START_YEAR = 2010  # zamansal ayrım: eğitim <= 2009, test >= 2010
 RANDOM_STATE = 42

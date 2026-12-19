@@ -8,7 +8,7 @@ import streamlit as st
 
 from app.common import require_data, year_line_chart
 from app.style import section, setup_page, sidebar_scope
-from app.utils import DEFAULT_COUNTRY, default_country, format_tr, items_for_country
+from app.utils import country_fallback_note, default_country, format_tr, items_for_country
 
 setup_page("Veri Keşfi", "Veri keşfi",
            "Bir ülkenin ürün verimlerini zaman içinde ve dünya ortalamasıyla karşılaştırır.")
@@ -29,8 +29,8 @@ c1, c2 = st.columns(2)
 country = c1.selectbox("Ülke", countries, index=countries.index(default_country(df)))
 items = items_for_country(df, country)
 item = c2.selectbox("Dünya karşılaştırması için ürün", items)
-if DEFAULT_COUNTRY not in countries:
-    st.caption(f"Veride {DEFAULT_COUNTRY} bulunmadığı için alfabetik ilk ülke gösteriliyor.")
+if note := country_fallback_note(df):
+    st.caption(note)
 st.caption(f"{country} için veride {len(items)} ürün var; listede sadece bunlar görünür.")
 
 sub = df[df["Area"] == country]
@@ -54,8 +54,14 @@ with cc2:
 with cc3:
     year_line_chart(yearly[["average_rain_fall_mm_per_year"]], "Yağış (mm/yıl)", height=200)
 
-st.info("**Veri sınırları:** Pestisit ülkenin toplam kullanımıdır, ürüne özel değildir. Yağış her ülke için tüm "
-        "yıllarda aynı (uzun dönem ortalaması). Veri 2013'te biter.")
+st.info(
+    "**Veri sınırları**\n\n"
+    "- **Pestisit** ülkenin o yılki toplam kullanımıdır (ton); ürüne özel değildir ve ülke büyüklüğüyle karışır.\n"
+    "- **Yağış** her ülke için tüm yıllarda aynıdır; yıllık ölçüm değil, uzun dönem ortalamasıdır.\n"
+    "- **Sıcaklık** büyük ülkelerde birden çok istasyondan geldiği için aynı ülke-ürün-yıl için ortalaması alındı; "
+    "ülke ortalaması bölgesel farkları gizler.\n"
+    "- **Kapsam:** 1990–2013 (2003 yok). Sudan yalnızca 2012–2013'te var, eğitimde hiç görülmedi.\n"
+    "- **Kaynak:** FAO (verim, pestisit) ve Dünya Bankası (yağış, sıcaklık), Kaggle derlemesi.")
 
 with st.expander("Ham veriyi göster"):
     st.dataframe(sub, width="stretch", hide_index=True)

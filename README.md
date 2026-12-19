@@ -1,8 +1,8 @@
 # 🌾 Tarımsal Ürün Verimi Tahmini (Crop Yield Prediction)
 
-Bu proje, ülke, ürün, yıl, yağış, sıcaklık ve pestisit bilgisinden hektar başına ürün verimini (t/ha) tahmin eder. Beş makine öğrenmesi modeli karşılaştırıldı ve sonuçlar bir Streamlit web uygulamasıyla sunuldu. Türkiye verisine odaklanılıyor.
+Bu proje bir **denetimli regresyon** problemidir: ülke (`Area`), ürün (`Item`), yıl (`Year`), yıllık yağış (`average_rain_fall_mm_per_year`), pestisit (`pesticides_tonnes`) ve ortalama sıcaklıktan (`avg_temp`) hektar başına ürün verimini tahmin eder. Hedef `hg/ha_yield / 10.000` ile **t/ha** birimine çevrilir. Motivasyon gıda güvenliği ve verimin iklime duyarlılığı. Beş makine öğrenmesi modeli karşılaştırıldı ve sonuçlar bir Streamlit web uygulamasıyla sunuldu. Türkiye verisine odaklanılıyor (veride 6 ürünle var).
 
-**Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset)
+**Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). FAO ve Dünya Bankası kaynaklı; Kaggle'da lisansı World Bank Dataset Terms of Use.
 **Rapor:** [reports/rapor.md](reports/rapor.md)
 
 ![Uygulama](reports/figures/app_tahmin.png)
@@ -38,10 +38,15 @@ macOS/Linux'ta ortamı etkinleştirme komutu: `source .venv/bin/activate`.
 
 ## Veriyi indirme
 
-Ham veri boyutu ve lisansı nedeniyle repoda yok.
+Ham veri boyutu ve lisansı nedeniyle repoda yok (`data/raw/` `.gitignore`'da). Kaggle API anahtarı da repoya konmaz.
 
 1. [Kaggle sayfasından](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset) ZIP'i indirin (Kaggle hesabı gerekir).
 2. İçeriği `data/raw/` klasörüne açın. `data/raw/yield_df.csv` dosyası bulunmalı.
+3. Doğrulayın: aşağıdaki komut 28.242 satır, 2.310 birebir kopya ve 2003'ün eksik olduğunu göstermeli. Kolonlar eksikse `load_raw` açık bir hata verir.
+
+```powershell
+python -c "from src.data import load_raw, data_checks; print(data_checks(load_raw()))"
+```
 
 Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham veri yoksa repodaki temizlenmiş veriyi (`data/processed/yield_clean.csv`, 13.130 satır, ≈ 0,8 MB) okur. Bu dosyayı `python -m src.train` her çalıştığında yeniden yazar.
 
@@ -51,7 +56,7 @@ Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham v
 python -m src.train                # 5 modeli eğitir ve optimize eder (~5 dk); models/ ve reports/metrics.json'u yazar
 python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
 streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
-pytest                             # 46 test
+pytest                             # 68 test
 ```
 
 > **Not:** `models/random_forest.joblib` dosyası yaklaşık 92 MB olduğu için repoya eklenmedi (GitHub dosya sınırı). Uygulama bu dosya olmadan da çalışır; diğer 4 model ve en iyi model (KNN) repoda var. Random Forest'ı da kullanmak için bir kez `python -m src.train` çalıştırın.
@@ -108,10 +113,16 @@ crop-yield-ml/
 └── requirements.txt
 ```
 
-## Kısıtlar
+## Kapsam ve kısıtlar
 
-- Yağış ülke başına sabit.
+**Kapsam dışı:** dış kaynaklarla veri zenginleştirme, derin öğrenme ve zaman serisi modelleri (ARIMA, LSTM), kullanıcı hesabı/veritabanı.
+
+**Değerlendirme:** Birincil metrikler zamansal ayrımdan (eğitim 1990–2009, test 2010–2013). Rastgele ayrım, komşu yılları iki tarafa da koyup skoru şişirdiği için sadece karşılaştırma amacıyla raporlandı.
+
+**Veri kısıtları:**
+- Yağış ülke başına sabit (uzun dönem ortalaması).
 - Pestisit ülke toplamı, ürüne özel değil.
-- Veri 2013'te bitiyor.
+- Sıcaklık büyük ülkelerde birden çok istasyonun ortalaması; bölgesel farkları gizler.
+- Veri 2013'te bitiyor ve 2003 yılı yok. Sudan sadece 2012–2013'te var (eğitimde görülmedi).
 - Ağaç ve KNN modelleri eğitim aralığı dışına ekstrapolasyon yapamıyor.
 - Model ilişkileri korelasyonel; nedensel bir iklim modeli değil.
