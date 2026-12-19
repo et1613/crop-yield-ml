@@ -106,8 +106,12 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 ## 13. Hiperparametre optimizasyonu
 - **Parametre ve hiperparametre farkı:** Parametre modelin eğitimde öğrendiği değerdir (lineer regresyon katsayıları). Hiperparametre eğitimden önce bizim seçtiğimiz değerdir (k, `max_depth`, α).
 - **Grid Search:** Izgaradaki tüm kombinasyonları dener. Kesin sonuç verir ama yavaştır (KNN: 30×2×2 = 120 kombinasyon × 5 kat).
-- **Randomized Search:** Izgaradan rastgele n kombinasyon dener. Büyük ızgaralarda çok daha hızlıdır (Random Forest'ta 30 deneme).
-**Sınav:** *"Grid Search ile Random Search'ü karşılaştırınız."*
+- **Randomized Search:** Izgaradan rastgele n kombinasyon dener. Büyük ızgaralarda çok daha hızlıdır (Random Forest'ta 324 kombinasyonun 30'u, ≈ %9). En iyi kombinasyonu kaçırabilir, ama önemli parametrelerin iyi bölgesini genelde az denemeyle bulur. `random_state=42` ile tekrarlanabilir.
+- **Ne zaman hangisi:** Izgara küçükse (KNN 120, ağaç 112) Grid; büyük ve her deneme pahalıysa (Random Forest) Randomized. Projede tam eğitim ≈ 5 dk, bunun ≈ 3 dk'sı Random Forest araması.
+- **Neden zaman serisi CV:** Rastgele K-fold gelecek yılları eğitime koyar, model "geleceği görüp" geçmişi tahmin eder; skor iyimser olur. Zaman serisi CV her katta sadece geçmişle eğitir. Projede bölme yıl bazında (`YearTimeSeriesSplit`, `TimeSeriesSplit`'in alt sınıfı), böylece bir yıl hiçbir zaman iki tarafa bölünmez.
+- **Test setine dokunulmaz:** Arama sadece 1990–2009 ile yapılır. Test (2010–2013) en son, bir kez kullanılır.
+- **Varsayılan ve optimize CV:** KNN varsayılan (k=5) CV RMSE 4,53, optimize (k=2, distance, Manhattan) 1,69. İlk katlarda her ülke-ürünün en fazla 4 kaydı olduğu için k=5'in beşinci komşusu başka ülke-üründen geliyor.
+**Sınav:** *"Grid Search ile Random Search'ü karşılaştırınız."* · *"Zaman serisi verisinde neden rastgele K-fold kullanılmaz?"*
 
 ## 14. Değerlendirme metrikleri (regresyon)
 | Metrik | Formül | Yorum |

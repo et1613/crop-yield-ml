@@ -80,3 +80,15 @@ def test_write_report_schema(trained, tmp_path):
     assert report["test_years"] == [2010, 2012]
     assert set(report["train_ranges"]) >= {"Year", "avg_temp"}
     assert {"model", "variant", "r2", "mae", "rmse", "fit_seconds", "best_params"} <= set(report["models"][0])
+
+
+def test_write_report_has_default_and_tuned_cv(trained, tmp_path):
+    df, train, test, results = trained
+    path = tmp_path / "metrics.json"
+    write_report(results, train, test, df=df, path=path, n_clusters=2)
+    rows = json.loads(path.read_text(encoding="utf-8"))["models"]
+    for row in rows:
+        assert row["cv_rmse"] is not None and row["cv_rmse"] > 0
+        assert {"r2", "mae", "rmse", "fit_seconds", "best_params"} <= set(row)
+    knn_default = next(r for r in rows if r["model"] == "knn" and r["variant"] == "default")
+    assert knn_default["best_params"]["n_neighbors"] == 5

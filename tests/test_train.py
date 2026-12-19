@@ -154,3 +154,62 @@ def test_committed_model_files_stay_small():
     for path in MODELS_DIR.glob("*.joblib"):
         if path.name != "random_forest.joblib":
             assert path.stat().st_size < 50 * 1024 * 1024, path.name
+
+
+# --- Hiperparametre optimizasyonu -----------------------------------------------------------
+from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, TimeSeriesSplit  # noqa: E402
+
+from src.train import QUICK_GRIDS  # noqa: E402
+
+
+def test_tune_cv_is_a_timeseries_split_with_five_folds(train_df):
+    search = tune("knn", train_df[FEATURES], train_df[TARGET], quick=True, n_clusters=2)
+    assert isinstance(search.cv, TimeSeriesSplit)  # yıl bazlı sürüm TimeSeriesSplit'in alt sınıfı
+    assert search.cv.n_splits == 5
+    assert search.scoring == "neg_root_mean_squared_error"
+
+
+def test_build_search_types_and_seed():
+    from src.train import build_search
+
+    rf = build_search("random_forest")
+    assert isinstance(rf, RandomizedSearchCV)
+    assert rf.n_iter == 30 and rf.random_state == RANDOM_STATE
+    assert isinstance(build_search("random_forest", quick=True), GridSearchCV)
+    for name in ["linear", "poly_ridge", "knn", "tree"]:
+        assert isinstance(build_search(name), GridSearchCV)
+
+
+@pytest.mark.parametrize("name", MODEL_NAMES)
+def test_quick_grid_keys_valid(name):
+    params = make_pipeline(name).get_params()
+    for key in QUICK_GRIDS[name]:
+        assert key in params, key
+
+
+def test_param_grids_match_design_document():
+    from src.train import M, POLY
+
+    assert PARAM_GRIDS["poly_ridge"] == {POLY: [1, 2, 3], M + "alpha": [0.01, 0.1, 1, 10, 100]}
+    assert PARAM_GRIDS["knn"] == {M + "n_neighbors": list(range(1, 31)), M + "weights": ["uniform", "distance"],
+                                  M + "p": [1, 2]}
+    assert set(PARAM_GRIDS["tree"]) == {M + "max_depth", M + "min_samples_split", M + "min_samples_leaf"}
+    assert set(PARAM_GRIDS["random_forest"]) == {M + "n_estimators", M + "max_depth", M + "max_features",
+                                                 M + "min_samples_leaf"}
+    assert POLY.startswith("regressor__prep__columns__num__")  # polinom derecesi sadece sayısal dalda
+
+
+def test_tuning_does_not_see_test_years(train_df, toy_df):
+    """Arama sadece kendisine verilen eğitim yıllarıyla yapılır; doğrulama katları da bu yıllardan."""
+    search = tune("tree", train_df[FEATURES], train_df[TARGET], quick=True, n_clusters=2)
+    years = train_df["Year"].to_numpy()
+    for tr, va in search.cv.split(train_df[FEATURES]):
+        assert years[va].max() <= 2009 and years[tr].max() < years[va].min()
+
+
+def test_train_all_records_default_and_tuned_side_by_side(train_df):
+    results = train_all(train_df, quick=True, n_clusters=2)
+    for name, res in results.items():
+        assert res["default_cv_rmse"] > 0
+        assert set(res["default_params"]) == set(res["best_params"]), name
+    assert results["knn"]["default_params"]["n_neighbors"] == 5  # sklearn varsayılanı

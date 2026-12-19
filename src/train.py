@@ -12,7 +12,7 @@ import pandas as pd
 from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression, Ridge
-from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, TimeSeriesSplit
+from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, TimeSeriesSplit, cross_val_score
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeRegressor
@@ -54,19 +54,14 @@ QUICK_GRIDS = {
 }
 
 
-class YearTimeSeriesSplit:
-    """Yıl sınırına uyan zaman serisi çapraz doğrulaması.
+class YearTimeSeriesSplit(TimeSeriesSplit):
+    """Yıl sınırına uyan zaman serisi çapraz doğrulaması (TimeSeriesSplit'in yıl bazlı hâli).
 
     sklearn'ün TimeSeriesSplit'i satır sayısına göre böler; yıla göre sıralı veride kat sınırı bir yılın
     ortasına denk gelir ve o yılın bir kısmı eğitimde, kalanı doğrulamada kalır. Bu sınıf aynı bölmeyi
     benzersiz yıllar üzerinde yapar: her katta doğrulama yılları, eğitim yıllarının hepsinden sonradır.
+    Satırların sırası önemli değildir, çünkü bölme Year kolonuna göre yapılır.
     """
-
-    def __init__(self, n_splits: int = 5):
-        self.n_splits = n_splits
-
-    def get_n_splits(self, X=None, y=None, groups=None) -> int:
-        return self.n_splits
 
     def split(self, X, y=None, groups=None):
         years = np.asarray(X["Year"])
@@ -79,6 +74,9 @@ class YearTimeSeriesSplit:
 def cv_splitter(n_splits: int = 5) -> YearTimeSeriesSplit:
     """Hiperparametre araması ve doğrulama eğrilerinde kullanılan çapraz doğrulama."""
     return YearTimeSeriesSplit(n_splits=n_splits)
+
+
+SCORING = "neg_root_mean_squared_error"  # sklearn skoru maksimize eder; RMSE'nin negatifi
 
 
 def _estimator(name: str):
@@ -132,15 +130,24 @@ def tune(
     quick: bool = False,
     n_clusters: int = N_CLUSTERS,
 ) -> GridSearchCV | RandomizedSearchCV:
-    """Yıl sınırına uyan 5 katlı zaman serisi CV'siyle hiperparametre araması."""
+    """Yıl sınırına uyan 5 katlı zaman serisi CV'siyle hiperparametre araması (sadece eğitim verisi)."""
+    return build_search(name, n_iter=n_iter, quick=quick, n_clusters=n_clusters).fit(X, y)
+
+
+def build_search(name: str, n_iter: int = 30, quick: bool = False,
+                 n_clusters: int = N_CLUSTERS) -> GridSearchCV | RandomizedSearchCV:
+    """Arama nesnesini kurar (henüz fit etmez).
+
+    Küçük ızgaralar GridSearchCV ile tamamen taranır. Random Forest ızgarası 324 kombinasyon olduğu
+    için RandomizedSearchCV ile 30 rastgele kombinasyon denenir (süre bütçesi: tam eğitim ≈ 5 dk).
+    --quick modda tüm modeller küçük ızgaralarla GridSearchCV kullanır (testler ve hızlı deneme).
+    """
     grid = (QUICK_GRIDS if quick else PARAM_GRIDS)[name]
-    common = dict(cv=cv_splitter(), scoring="neg_root_mean_squared_error", n_jobs=-1)
+    common = dict(cv=cv_splitter(), scoring=SCORING, n_jobs=-1)
     estimator = make_pipeline(name, n_clusters=n_clusters)
     if name == "random_forest" and not quick:
-        search = RandomizedSearchCV(estimator, grid, n_iter=n_iter, random_state=RANDOM_STATE, **common)
-    else:
-        search = GridSearchCV(estimator, grid, **common)
-    return search.fit(X, y)
+        return RandomizedSearchCV(estimator, grid, n_iter=n_iter, random_state=RANDOM_STATE, **common)
+    return GridSearchCV(estimator, grid, **common)
 
 
 def train_all(df: pd.DataFrame, quick: bool = False, n_clusters: int = N_CLUSTERS, n_iter: int = 30) -> dict:
@@ -152,12 +159,18 @@ def train_all(df: pd.DataFrame, quick: bool = False, n_clusters: int = N_CLUSTER
         start = time.perf_counter()
         default = make_pipeline(name, n_clusters=n_clusters).fit(X, y)
         default_seconds = time.perf_counter() - start
+        # Varsayılan ayarların CV skoru: optimize sürümle aynı katlarda, adil karşılaştırma için
+        default_cv = -cross_val_score(make_pipeline(name, n_clusters=n_clusters), X, y,
+                                      cv=cv_splitter(), scoring=SCORING, n_jobs=-1).mean()
         search = tune(name, X, y, n_iter=n_iter, quick=quick, n_clusters=n_clusters)
+        default_all = default.get_params()
         results[name] = {
             "default": default,
             "tuned": search.best_estimator_,
             "best_params": {k.split("__")[-1]: v for k, v in search.best_params_.items()},
+            "default_params": {k.split("__")[-1]: default_all[k] for k in search.best_params_},
             "cv_rmse": float(-search.best_score_),
+            "default_cv_rmse": float(default_cv),
             "fit_seconds": float(search.refit_time_),
             "default_fit_seconds": float(default_seconds),
         }

@@ -44,7 +44,7 @@ st.dataframe(
         "r2": st.column_config.NumberColumn("R²", format="%.3f", help="1'e yakın = daha iyi"),
         "mae": st.column_config.NumberColumn("MAE (t/ha)", format="%.3f", help="Ortalama mutlak hata"),
         "rmse": st.column_config.NumberColumn("RMSE (t/ha)", format="%.3f", help="Büyük hataları daha çok cezalandırır"),
-        "cv_rmse": st.column_config.TextColumn("CV RMSE", alignment="right", help="Eğitim yılları içindeki çapraz doğrulama (sadece optimize modellerde)"),
+        "cv_rmse": st.column_config.TextColumn("CV RMSE", alignment="right", help="Eğitim yılları içindeki yıl bazlı çapraz doğrulama (5 kat)"),
         "fit_seconds": st.column_config.NumberColumn("Süre (sn)", format="%.1f"),
     },
 )

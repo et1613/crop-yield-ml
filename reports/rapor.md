@@ -183,18 +183,23 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 ## 5. Hiperparametre optimizasyonu
 
 - **Çapraz doğrulama:** yıl sınırına uyan 5 katlı zaman serisi CV'si (`YearTimeSeriesSplit`). Eğitimdeki 19 yıl sıraya konur ve `TimeSeriesSplit` mantığıyla bölünür: her katta model geçmiş yıllarla eğitilir, sonraki 3 yılda doğrulanır. Rastgele K-fold geleceği geçmişe karıştırırdı. **Düzeltme:** İlk sürümde sklearn'ün `TimeSeriesSplit`'i doğrudan satırlara uygulanmıştı. Satır sayısına göre böldüğü için her kat sınırında bir yıl (1993, 1996, 1999, 2002, 2006) yarı eğitimde yarı doğrulamada kalıyordu. Yeni bölücüde doğrulama yılları her zaman eğitim yıllarının hepsinden sonradır (testle doğrulandı). Bu değişiklik dört modelin seçilen parametrelerini değiştirmedi; sadece karar ağacında seçim değişti (aşağıdaki tablo).
-- **Skor:** negatif RMSE.
+- **Skor:** `neg_root_mean_squared_error` (sklearn skoru maksimize ettiği için RMSE'nin negatifi).
+- **Test setine bakılmaz:** Arama sadece 1990–2009 eğitim verisiyle yapılır; doğrulama katları da bu yıllardan gelir. Test yılları (2010–2013) sadece arama bittikten sonra, son değerlendirmede kullanılır.
 - **Arama yöntemi:**
-  - Küçük ızgaralarda `GridSearchCV` kullanıldı.
-  - Random Forest'ta 324 kombinasyon olduğu için `RandomizedSearchCV` kullanıldı (30 deneme).
+  - Küçük ızgaralarda `GridSearchCV`: bütün kombinasyonlar denenir.
+  - Random Forest'ta ızgara 324 kombinasyon. Her biri 5 katta yüzlerce ağaç eğitmek demek, bu yüzden `RandomizedSearchCV` ile 30 rastgele kombinasyon (ızgaranın ≈ %9'u) denendi. Rastgele seçim `random_state = 42` ile sabit, sonuç tekrarlanabilir.
+  - **Süre bütçesi:** Tam eğitim (5 model, varsayılan ve optimize) ≈ 5 dakika sürdü; bunun ≈ 3 dakikası Random Forest araması. Hızlı deneme ve testler için `python -m src.train --quick` küçük ızgaralar kullanır (≈ 30 sn). `--n-iter` ile Random Forest deneme sayısı değiştirilebilir.
+- **Varsayılan ve optimize yan yana:** Her model ayrıca varsayılan ayarlarıyla, aynı CV katlarında puanlandı. Böylece aramanın CV'de ne kazandırdığı da görülüyor (`reports/metrics.json`, uygulamadaki karşılaştırma tablosu).
 
-| Model | Arama uzayı | Seçilen | CV RMSE |
+| Model | Arama uzayı | Varsayılan (CV RMSE) | Seçilen (CV RMSE) |
 |---|---|---|---|
-| Lineer | `fit_intercept` | True | 3,510 |
-| Polinom + Ridge | derece {1, 2, 3} × α {0,01 … 100} | derece 2, α = 0,01 | 3,469 |
-| KNN | k 1–30 × ağırlık {uniform, distance} × p {1, 2} (120 kombinasyon) | k = 2, distance, p = 1 (Manhattan) | **1,687** |
-| Karar Ağacı | max_depth {3 … 20, None} × min_samples_split × min_samples_leaf (112 kombinasyon) | depth None, split 5, leaf 1 | 2,209 |
-| Random Forest | n_estimators 100–500 × max_depth × max_features × min_samples_leaf (324 kombinasyon, 30 deneme) | 350 ağaç, depth None, max_features 1,0, leaf 1 | 1,924 |
+| Lineer | `fit_intercept` | True (3,510) | True (3,510) |
+| Polinom + Ridge | derece {1, 2, 3} × α {0,01 … 100} (15 kombinasyon) | derece 2, α = 1 (3,490) | derece 2, α = 0,01 (3,469) |
+| KNN | k 1–30 × ağırlık {uniform, distance} × p {1, 2} (120 kombinasyon) | k = 5, uniform, p = 2 (4,527) | k = 2, distance, p = 1 (**1,687**) |
+| Karar Ağacı | max_depth {3 … 20, None} × min_samples_split × min_samples_leaf (112 kombinasyon) | sınırsız, split 2, leaf 1 (2,308) | sınırsız, split 5, leaf 1 (2,209) |
+| Random Forest | n_estimators 100–500 × max_depth × max_features × min_samples_leaf (324 kombinasyon, 30 deneme) | 100 ağaç (1,931) | 350 ağaç (1,924) |
+
+**KNN'de aramanın büyük etkisi:** Varsayılan KNN'in CV hatası (4,53) testteki hatasının (2,33) neredeyse iki katı. İlk CV katlarında eğitim sadece 4 yıl; her ülke-ürünün en fazla 4 kaydı var. k = 5 komşu isteyince beşinci komşu mecburen başka bir ülke-üründen geliyor ve tahmini bozuyor. Arama k = 2 ve mesafe ağırlığını seçerek tahmini aynı ülke-ürünün en yakın yıllarına bağlıyor.
 
 **Doğrulama eğrileri (bias-variance):**
 

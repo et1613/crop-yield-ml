@@ -181,9 +181,11 @@ def write_report(results: dict, train: pd.DataFrame, test: pd.DataFrame, df: pd.
     best = tuned.iloc[0]["model"]
     models = []
     for row in table.to_dict("records"):
-        params = results[row["model"]]["best_params"] if row["variant"] == "tuned" else {}
-        models.append({**row, "best_params": params,
-                       "cv_rmse": results[row["model"]]["cv_rmse"] if row["variant"] == "tuned" else None})
+        res, tuned_row = results[row["model"]], row["variant"] == "tuned"
+        # Varsayılan satırda "best_params" aranan parametrelerin varsayılan değerleridir (yan yana karşılaştırma)
+        params = res["best_params"] if tuned_row else res.get("default_params", {})
+        cv = res["cv_rmse"] if tuned_row else res.get("default_cv_rmse")
+        models.append({**row, "best_params": params, "cv_rmse": cv})
     report = {
         "best_model": best,
         "test_years": [int(test["Year"].min()), int(test["Year"].max())],
