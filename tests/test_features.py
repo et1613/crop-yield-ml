@@ -1,0 +1,54 @@
+import numpy as np
+import pandas as pd
+
+from src.config import CAT_COLS, NUM_COLS
+from src.data import clean, temporal_split
+from src.features import ClimateClusterer, build_preprocessor, choose_k
+
+FEATURES = CAT_COLS + NUM_COLS
+
+
+def test_scaler_fit_on_train_only(toy_df):
+    df = clean(toy_df)
+    train, _ = temporal_split(df)
+    prep = build_preprocessor(use_cluster=False).fit(train[FEATURES])
+    scaler = prep.named_steps["columns"].named_transformers_["num"].named_steps["scale"]
+    year_idx = NUM_COLS.index("Year")
+    assert scaler.mean_[year_idx] == train["Year"].mean()
+    assert scaler.mean_[year_idx] != df["Year"].mean()
+
+
+def test_cluster_column_added(toy_df):
+    df = clean(toy_df)
+    out = ClimateClusterer(n_clusters=2).fit_transform(df[FEATURES])
+    assert "iklim_kumesi" in out.columns
+    assert (out.assign(Area=df["Area"]).groupby("Area")["iklim_kumesi"].nunique() == 1).all()
+
+
+def test_unknown_category_does_not_crash(toy_df):
+    df = clean(toy_df)
+    prep = build_preprocessor(use_cluster=True, n_clusters=2).fit(df[FEATURES])
+    new = df[FEATURES].head(2).copy()
+    new["Area"] = "Atlantis"
+    out = prep.transform(new)
+    assert out.shape[0] == 2
+    assert np.isfinite(out).all()
+
+
+def test_poly_increases_features(toy_df):
+    X = clean(toy_df)[FEATURES]
+    base = build_preprocessor(use_cluster=False).fit_transform(X)
+    poly = build_preprocessor(use_cluster=False, poly_degree=2).fit_transform(X)
+    assert poly.shape[1] > base.shape[1]
+
+
+def test_scale_false_skips_scaler(toy_df):
+    X = clean(toy_df)[FEATURES]
+    prep = build_preprocessor(use_cluster=False, scale=False).fit(X)
+    assert "scale" not in prep.named_steps["columns"].named_transformers_["num"].named_steps
+
+
+def test_choose_k_columns(toy_df):
+    res = choose_k(clean(toy_df), k_range=range(2, 3))
+    assert list(res.columns) == ["k", "inertia", "silhouette"]
+    assert isinstance(res, pd.DataFrame)

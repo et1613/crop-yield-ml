@@ -1,0 +1,43 @@
+import pytest
+
+from src.data import clean, data_checks, random_split, temporal_split
+
+
+def test_clean_removes_duplicates(toy_df):
+    raw_temps = toy_df[(toy_df.Area == "Brazil") & (toy_df.Item == "Wheat") & (toy_df.Year == 2005)]["avg_temp"]
+    out = clean(toy_df)
+    assert not out.duplicated(["Area", "Item", "Year"]).any()
+    merged = out[(out.Area == "Brazil") & (out.Item == "Wheat") & (out.Year == 2005)]["avg_temp"].iloc[0]
+    assert merged == pytest.approx(raw_temps.mean())
+
+
+def test_clean_target_conversion(toy_df):
+    out = clean(toy_df)
+    assert (out["yield_t_ha"] == out["hg/ha_yield"] / 10000).all()
+    assert "Unnamed: 0" not in out.columns
+    assert out["Year"].is_monotonic_increasing
+
+
+def test_temporal_split_no_overlap(toy_df):
+    df = clean(toy_df)
+    train, test = temporal_split(df)
+    assert train.Year.max() <= 2009
+    assert test.Year.min() >= 2010
+    assert len(train) + len(test) == len(df)
+
+
+def test_random_split_sizes(toy_df):
+    df = clean(toy_df)
+    train, test = random_split(df)
+    assert len(train) + len(test) == len(df)
+    assert len(test) == pytest.approx(0.2 * len(df), abs=1)
+
+
+def test_data_checks_keys(toy_df):
+    checks = data_checks(toy_df)
+    assert checks["has_turkey"] is True
+    assert checks["n_exact_duplicates"] == 1
+    assert checks["n_key_duplicates"] >= 1
+    assert checks["rain_constant_per_country"] is True
+    assert checks["n_countries"] == 3
+    assert checks["year_min"] == 2000 and checks["year_max"] == 2012
