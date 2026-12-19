@@ -121,6 +121,15 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 | R² | 1 − SS_res / SS_tot | Açıklanan varyans oranı. 1 mükemmel, 0 ortalamayı tahmin etmek kadar |
 
 **Sınav:** *"RMSE neden her zaman MAE'den büyük veya eşittir?"* → Kare alma büyük hataları büyütür.
+
+**Projede değerlendirme nasıl yapıldı (savunma için):**
+- **Ana ölçüm:** zamansal test (1990–2009 eğitim → 2010–2013 test, 2.355 satır). En iyi model = optimize modeller arasında en düşük test RMSE'si → KNN (RMSE 2,16, R² 0,939). `best_model.joblib` bu model.
+- **Rastgele ayrım (%80/20, `random_state=42`) neden ayrıca var:** Ezber riskini ölçmek için. Rastgele ayrımda KNN RMSE 1,27; zamansalda 2,16. Aynı ülke-ürünün komşu yılı iki tarafta da olunca model "yanındaki yılı kopyalıyor", skor ≈ %40 iyimser çıkıyor.
+- **Ürün bazında hata:** RMSE en büyük plantain (3,96), en küçük soya (0,41). Mutlak hata yüksek verimli ürünlerde büyük, göreli hata (RMSE / ortalama) benzer (≈ %15).
+- **Ablation:** Aynı ayrım ve tohumla tek bir parça değiştirilir. İklim kümesi çıkarılınca KNN 2,162 → 2,155 (fark yok); ölçekleme çıkarılınca 2,162 → 2,418 (%12 kötü).
+- **Öznitelik önemi (Random Forest):** Ürün ≈ %65, pestisit ≈ %10, ülke ≈ %10, sıcaklık ≈ %7, yağış ≈ %6, yıl ≈ %2, iklim kümesi < %1. One-hot kolonlar toplanarak okunmalı.
+- **Aralık dışı (extrapolation):** Ağaç ve orman eğitim aralığının dışında tek bir sabit değer verir (2009 sonrası her yıl aynı tahmin). Lineer model trendi uzatır, polinom hızla sapar.
+**Sınav:** *"Rastgele ayrımda R² neden daha yüksek çıktı?"* · *"Modeliniz 2030 yılı için ne tahmin eder, neden güvenilmez?"*
 **Sınıflandırma hatırlatma** (sınavda çıkabilir): Doğruluk = (TP+TN)/Toplam, Precision = TP/(TP+FP), Recall = TP/(TP+FN), F1 = 2PR/(P+R), karışıklık matrisi (confusion matrix).
 
 ## 15. Hedef dönüşümü (TransformedTargetRegressor)

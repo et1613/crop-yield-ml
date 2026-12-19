@@ -6,23 +6,10 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.config import NUM_COLS
+from src.config import COLUMN_LABELS, MODEL_LABELS, NUM_COLS  # noqa: F401 (sayfalar buradan içe aktarır)
 from src.train import FEATURES, MODEL_NAMES
 
 DEFAULT_COUNTRY = "Turkey"
-MODEL_LABELS = {
-    "linear": "Lineer Regresyon",
-    "poly_ridge": "Polinom Regresyon + Ridge",
-    "knn": "KNN Regresyon",
-    "tree": "Karar Ağacı",
-    "random_forest": "Random Forest",
-}
-COLUMN_LABELS = {
-    "Year": "Yıl",
-    "average_rain_fall_mm_per_year": "Yıllık yağış (mm)",
-    "pesticides_tonnes": "Pestisit (ton)",
-    "avg_temp": "Ortalama sıcaklık (°C)",
-}
 
 
 def load_artifacts(models_dir: Path, report_path: Path) -> tuple[dict, dict] | None:

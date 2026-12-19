@@ -228,12 +228,19 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 
 ## 6. Sonuçlar ve karşılaştırma
 
+**Değerlendirme protokolü:**
+- Bütün başlık metrikleri (R², MAE, RMSE; t/ha) **zamansal test setinde** hesaplandı: modeller 1990–2009 ile eğitildi, 2010–2013 ile test edildi. Test seti eğitimde ve hiperparametre aramasında hiç kullanılmadı.
+- **En iyi model kuralı:** optimize modeller arasında test RMSE'si en düşük olan (`src/evaluate.py::select_best_model`). Seçilen model `models/best_model.joblib` olarak kaydedilir. Seçim optimize sürümler arasında yapılır, çünkü kaydedilen dosyalar onlardır; bu çalıştırmada varsayılan sürümlerin hiçbiri optimize KNN'den iyi değil.
+- Test seti model seçimi için de kullanıldığı için en iyi modelin skoru bir miktar iyimser. Bunu dengelemek için her modelin CV skoru da raporlandı (Bölüm 5).
+- **Eğitim süresi:** seçilen ayarlarla tüm eğitim verisine son fit süresi (arama süresi hariç). Makineye ve çalıştırmaya göre değişir; sadece büyüklük sırası anlamlı.
+- `reports/metrics.json` bu sayıların kaynağıdır. Testler, dosyadaki her metriğin kayıtlı modellerden yeniden hesaplanınca aynı çıktığını doğrular.
+
 **Test seti (2010–2013, 2.355 satır), optimize modeller:**
 
 | Model | R² | MAE (t/ha) | RMSE (t/ha) | Eğitim süresi (sn) |
 |---|---|---|---|---|
 | **KNN** | **0,939** | **1,030** | **2,162** | 0,1 |
-| Random Forest | 0,929 | 1,184 | 2,335 | 5,8 |
+| Random Forest | 0,929 | 1,184 | 2,335 | 4,8 |
 | Karar Ağacı | 0,915 | 1,280 | 2,547 | 0,3 |
 | Polinom + Ridge | 0,765 | 2,551 | 4,235 | 0,2 |
 | Lineer | 0,762 | 2,554 | 4,267 | 0,2 |
@@ -258,16 +265,19 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 
 **Rastgele ve zamansal ayrım:**
 
-| Model | R² (rastgele) | R² (zamansal) | RMSE (rastgele) | RMSE (zamansal) |
-|---|---|---|---|---|
-| KNN | 0,975 | 0,939 | 1,268 | 2,162 |
-| Random Forest | 0,968 | 0,929 | 1,429 | 2,335 |
-| Karar Ağacı | 0,951 | 0,915 | 1,787 | 2,547 |
-| Lineer | 0,812 | 0,762 | 3,489 | 4,267 |
+Her model optimize ayarlarıyla iki ayrımda yeniden eğitildi: rastgele %80/20 (`random_state = 42`) ve zamansal.
+
+| Model | R² (rastgele) | R² (zamansal) | MAE (rastgele) | MAE (zamansal) | RMSE (rastgele) | RMSE (zamansal) |
+|---|---|---|---|---|---|---|
+| KNN | 0,975 | 0,939 | 0,613 | 1,030 | 1,268 | 2,162 |
+| Random Forest | 0,968 | 0,929 | 0,697 | 1,184 | 1,429 | 2,335 |
+| Karar Ağacı | 0,951 | 0,915 | 0,850 | 1,280 | 1,787 | 2,547 |
+| Polinom + Ridge | 0,812 | 0,765 | 2,091 | 2,551 | 3,494 | 4,235 |
+| Lineer | 0,812 | 0,762 | 2,086 | 2,554 | 3,489 | 4,267 |
 
 Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte olabiliyor. Bu yüzden hata olduğundan düşük görünüyor: KNN ve Random Forest'ta ≈ %40, karar ağacında %30, lineer modelde %18. Bu projede bütün sonuçlar dürüst olan zamansal ayrımla raporlandı.
 
-**Ablation çalışmaları:**
+**Ablation çalışmaları** (aynı zamansal ayrım, aynı optimize ayarlar ve aynı tohum; sadece bir bileşen değişiyor):
 - **Ölçekleme:** KNN ölçeklemesiz çalıştırılınca RMSE 2,162'den 2,418'e çıkıyor (%12 kötüleşme).
 - **İklim kümesi:** Kümeli ve kümesiz modeller neredeyse aynı (KNN 2,162 ve 2,155; Random Forest 2,335 ve 2,350). Model `Area` kolonu ile ülkeyi zaten tanıdığı için küme bilgisi gereksiz kalıyor. Küme, eğitimde görülmemiş bir ülke için anlamlı olurdu; bu yüzden zararsız bir yedek bilgi olarak modelde tutuldu.
 
@@ -277,10 +287,12 @@ Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte 
 |---|---|
 | ![Öznitelik önemi](figures/feature_importance.png) | ![Sığ ağaç](figures/tree_depth3.png) |
 
-- **Random Forest öznitelik önemi:**
-  - En belirleyici bilgi **ürün tipi**: patates tek başına ≈ %32.
-  - Sonra **pestisit** (≈ %10). Büyük olasılıkla ülkenin tarımsal gelişmişliğini temsil eden bir vekil değişken.
-  - Ardından **sıcaklık** ve **yağış**.
+- **Random Forest öznitelik önemi** (impurity tabanlı, eğitim verisinden). Grafiğin sol tarafı one-hot kolonları ham özniteliğe göre toplar, çünkü tek tek bakınca ülke bilgisi 100 küçük kolona bölünüp önemsiz görünür:
+  - **Ürün tipi** toplam ≈ %65; patates tek başına ≈ %32.
+  - **Pestisit** ≈ %10. Büyük olasılıkla ülkenin tarımsal gelişmişliğini temsil eden bir vekil değişken.
+  - **Ülke** ≈ %10, **sıcaklık** ≈ %7, **yağış** ≈ %6, **yıl** ≈ %2.
+  - **İklim kümesi** < %1. Ablation sonucuyla tutarlı: ülke zaten bilindiği için küme yeni bilgi taşımıyor.
+  - Not: Impurity tabanlı önem çok değerli (sürekli) özniteliklere yatkındır; sayılar sıralama için okunmalı, kesin katkı olarak değil.
 - **Derinlik 3'lük ağaç** aynı hikâyeyi kurallarla anlatıyor: "Patates mi?", "Tatlı patates mi?", "Kasava mı?", ardından pestisit, yağış ve sıcaklık eşikleri.
 
 **Türkiye sonuçları (test, 24 satır):**
@@ -296,14 +308,23 @@ Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte 
 - **Türkiye/Mısır 2013:** gerçek 8,95 t/ha (bir önceki yıla göre +%21 sıçrama); tahminler KNN 7,19, RF 6,06.
 - İki örnekte de trend hatası açıkça görülüyor.
 
-**Ekstrapolasyon (iklim senaryosu):**
+**Ekstrapolasyon (eğitim aralığı dışı):**
 
 ![Ekstrapolasyon](figures/extrapolation.png)
 
-Türkiye/Buğday için sıcaklık 0–45 °C arasında değiştirildi, diğer girişler sabit tutuldu:
-- **Lineer model:** düz bir eğim veriyor.
-- **Polinom model:** eğitim aralığının dışında parabol gibi hızla düşüyor.
-- **Ağaç modelleri:** aralık dışında **sabit** kalıyor.
+Türkiye/Buğday'ın 2013 satırı alındı; her seferinde tek bir giriş (sıcaklık −5…45 °C, yıl 1985–2030, pestisit 0,01–10⁶ ton) değiştirildi, diğerleri sabit tutuldu (`src/evaluate.py::extrapolation_curves`). Yeşil bant eğitim aralığı, kesikli çizgi gerçek değer. Eğitim aralığının iki yanında tahminin kaç farklı değer aldığı (1 = tamamen düz):
+
+| Model | Sıcaklık | Yıl | Pestisit |
+|---|---|---|---|
+| Lineer | 30 | 21 | 5 |
+| Polinom + Ridge | 30 | 21 | 7 |
+| KNN | 2 | 11 | 2 |
+| Karar Ağacı | 1 | 1 | 1 |
+| Random Forest | 1 | 1 | 1 |
+
+- **Lineer model:** çizgiyi sınırsız uzatıyor; 2030 için ≈ 5,4 t/ha (eğitimdeki trendin devamı).
+- **Polinom model:** aralık dışında hızla sapıyor (sıcaklıkta düşüyor, 2030'da ≈ 6,8 t/ha'ya çıkıyor). Polinom modeller aralık dışında güvenilmez.
+- **Ağaç modelleri:** aralık dışında **sabit** kalıyor; 2009'dan sonraki her yıl için aynı tahmin. Bu, Bölüm 6'daki "verim artışının gerisinde kalma" hatasının sebebi.
 - **KNN:** neredeyse tamamen **düz** (mesafe ağırlığı yüzünden 2,47'den 2,46'ya iniyor). En yakın 2 komşu her zaman Türkiye/Buğday'ın kendi geçmiş kayıtları; sıcaklık değişince bu kayıtların hepsine aynı mesafe eklendiği için komşular değişmiyor.
 
 Yani KNN'in test başarısı büyük ölçüde "bu ülke-ürünün son yıllardaki verimi" bilgisinden geliyor; iklim girişlerini neredeyse yok sayıyor. Bu bulgu uygulamaya yansıtıldı: iklim senaryosu sayfası varsayılan olarak iklime duyarlı Random Forest modelini (dosyası yoksa Karar Ağacı'nı) kullanıyor.
@@ -320,7 +341,7 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 |---|---|
 | **Tahmin** | Ülke ve ürün seçilince form verideki son yılın değerleriyle dolar. Kullanıcı model seçer (en iyi model ⭐ ile işaretli) ve tahmini, geçmiş ortalamayı, son gerçek değeri ve geçmiş verim grafiğini görür. Eğitim aralığı dışındaki girişlerde uyarı çıkar. |
 | **İklim Senaryosu** | Sıcaklık −3 ile +5 °C arasında değiştirilir, tahmini verim eğrisi çizilir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı). |
-| **Model Karşılaştırma** | Metrik tablosu, en iyi parametreler, rastgele ve zamansal ayrım karşılaştırması, ürün bazında hata ve analiz grafikleri. |
+| **Model Karşılaştırma** | Metrik tablosu, en iyi parametreler, rastgele ve zamansal ayrım karşılaştırması, ürün bazında hata ve analiz grafikleri (tahmin-gerçek, hatalar, öznitelik önemi, doğrulama eğrileri, derinlik 3'lük ağaç, aralık dışı davranış). |
 | **Veri Keşfi** | Ülke bazında ürün trendleri, dünya ortalamasıyla karşılaştırma, iklim ve pestisit grafikleri, ham veri. |
 
 | | |
@@ -331,7 +352,7 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 İlk ekran görüntüsünde Türkiye/Buğday için 40 °C girildi. Sıcaklık eğitim aralığının (1,9–30,3 °C) dışında olduğu için uygulama uyarı veriyor.
 
 **Yazılım kalitesi:**
-- 46 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları ve 4 sayfanın smoke testi.
+- 121 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları ve 4 sayfanın smoke testi.
 - Kod, test önce yazılarak (TDD) geliştirildi.
 
 ## 8. Kısıtlar, sonuç ve gelecek çalışmalar

@@ -20,4 +20,19 @@ REQUIRED_COLS = CAT_COLS + ["Year", RAW_TARGET] + NUM_COLS[1:]
 TEST_START_YEAR = 2010  # zamansal ayrım: eğitim <= 2009, test >= 2010
 RANDOM_STATE = 42
 
-N_CLUSTERS = 4  # K-means iklim kümesi sayısı; EDA'da dirsek + silüet ile güncellenir
+N_CLUSTERS = 4
+
+# Arayüzde ve grafiklerde gösterilen Türkçe adlar (kod adları İngilizce kalır)
+MODEL_LABELS = {
+    "linear": "Lineer Regresyon",
+    "poly_ridge": "Polinom Regresyon + Ridge",
+    "knn": "KNN Regresyon",
+    "tree": "Karar Ağacı",
+    "random_forest": "Random Forest",
+}
+COLUMN_LABELS = {
+    "Year": "Yıl",
+    "average_rain_fall_mm_per_year": "Yıllık yağış (mm)",
+    "pesticides_tonnes": "Pestisit (ton)",
+    "avg_temp": "Ortalama sıcaklık (°C)",
+}  # K-means iklim kümesi sayısı; EDA'da dirsek + silüet ile güncellenir

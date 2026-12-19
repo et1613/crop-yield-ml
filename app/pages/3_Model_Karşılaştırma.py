@@ -104,16 +104,22 @@ st.caption(f"En büyük hata {worst['Item']} ({format_tr(worst['rmse'], 2)} t/ha
 FIGURES = {
     "Tahmin ve gerçek": (["pred_vs_actual"], "Noktalar köşegene ne kadar yakınsa tahmin o kadar iyi; yüksek verimlerde dağılma artıyor."),
     "Hatalar": (["residuals"], "Hata, verim büyüdükçe genişliyor (huni şekli). Ortalama hata pozitif: modeller artan trendin gerisinde kalıyor."),
-    "Öznitelik önemi": (["feature_importance"], "Random Forest'a göre en belirleyici bilgi ürün tipi; ardından pestisit, sıcaklık ve yağış."),
+    "Öznitelik önemi": (["feature_importance"], "Random Forest'a göre en belirleyici bilgi ürün tipi; ardından pestisit, sıcaklık ve yağış. Soldaki grafik one-hot kolonları ham özniteliğe göre toplar."),
     "Doğrulama eğrileri": (["val_knn_k", "val_tree_depth"], "KNN'de küçük k ezberler, büyük k aşırı düzleştirir; ağaçta derinlik arttıkça eğitim hatası sıfıra iner ama doğrulama hatası bir noktadan sonra iyileşmez."),
+    "Karar ağacı": (["tree_depth3"], "Derinliği 3 ile sınırlı ağaç: ilk bölmeler ürün tipine göre. Yapraklardaki değerler log(1 + verim) cinsinden."),
+    "Aralık dışı": (["extrapolation"], "Türkiye / Buğday, diğer girişler 2013 değerinde. Ağaç ve orman eğitim aralığının dışında sabit tahmin verir; lineer ve polinom model çizgiyi sınırsız uzatır. KNN iklim girdisine neredeyse tepki vermez."),
 }
+WIDE = {"tree_depth3", "extrapolation", "feature_importance"}  # yatay geniş grafikler tam genişlikte
 available = {name: spec for name, spec in FIGURES.items()
              if all((FIGURES_DIR / f"{s}.png").exists() for s in spec[0])}
 if available:
     section("Analiz grafikleri")
     for tab, (stems, caption) in zip(st.tabs(list(available)), available.values()):
         with tab:
-            cols = st.columns(2)  # tek grafik de yarım genişlikte: oranlar sayfalar arasında tutarlı
-            for col, stem in zip(cols, stems):
-                col.image(str(FIGURES_DIR / f"{stem}.png"), width="stretch")
+            if stems[0] in WIDE:
+                st.image(str(FIGURES_DIR / f"{stems[0]}.png"), width="stretch")
+            else:
+                cols = st.columns(2)  # tek grafik de yarım genişlikte: oranlar sayfalar arasında tutarlı
+                for col, stem in zip(cols, stems):
+                    col.image(str(FIGURES_DIR / f"{stem}.png"), width="stretch")
             st.caption(caption)
