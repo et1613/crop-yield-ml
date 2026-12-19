@@ -84,6 +84,7 @@ h1 {{ font-size: 2rem !important; font-weight: 700 !important; letter-spacing: -
 .scope {{ font-size: 0.82rem; color: {MUTED}; line-height: 1.6; border-top: 1px solid {BORDER};
           padding-top: 0.8rem; margin-top: 0.4rem; }}
 .scope b {{ color: {INK}; font-weight: 600; }}
+[data-testid="stNumberInputContainer"] input {{ padding-left: 0.6rem; padding-right: 0.2rem; }}
 .tech-label {{ font-size: 0.9rem; font-weight: 600; color: {INK}; margin: 1rem 0 0.3rem 0; }}
 </style>
 """

@@ -18,14 +18,16 @@ plt.rcParams.update({
 })
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
+from sklearn.inspection import permutation_importance
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import validation_curve
+from sklearn.model_selection import GroupKFold, validation_curve
 from sklearn.tree import plot_tree
 
-from src.config import COLUMN_LABELS, MODEL_LABELS, N_CLUSTERS, NUM_COLS, REPORTS_DIR, TARGET
+from src.config import COLUMN_LABELS, MODEL_LABELS, N_CLUSTERS, NAIVE_LABELS, NUM_COLS, RANDOM_STATE, REPORTS_DIR, TARGET  # noqa: F401
 from src.data import random_split, temporal_split
-from src.train import FEATURES, MODEL_NAMES, POLY, M, cv_splitter, make_pipeline
+from src.train import FEATURES, MODEL_NAMES, POLY, SCORING, M, cv_splitter, make_pipeline
+
+SERIES_KEYS = ["Area", "Item"]  # bir "seri": aynı ülke-ürünün yıllar boyunca verimi
 
 
 def regression_metrics(y_true, y_pred) -> dict:
@@ -49,13 +51,122 @@ def compare_models(results: dict, X_test, y_test) -> pd.DataFrame:
 
 
 def select_best_model(table: pd.DataFrame) -> str:
-    """Zamansal testte en düşük RMSE'li optimize model.
+    """Optimize modeller arasında doğrulama (CV) RMSE'si en düşük olan.
 
-    Seçim optimize satırlar arasında yapılır, çünkü models/<ad>.joblib dosyaları optimize sürümlerdir.
-    (Şu anki sonuçlarda en düşük RMSE'li satır zaten optimize KNN; varsayılan sürümlerin hepsi daha kötü.)
+    Test seti seçimde kullanılmaz: seçim yalnızca 1990–2009 içindeki yıl bazlı CV skoruna bakar, test
+    (2010–2013) sadece seçimden sonra, bütün modellerin tarafsız son ölçümü için kullanılır. Seçim optimize
+    satırlar arasında yapılır, çünkü models/<ad>.joblib dosyaları optimize sürümlerdir.
     """
     tuned = table[table["variant"] == "tuned"]
-    return str(tuned.loc[tuned["rmse"].idxmin(), "model"])
+    return str(tuned.loc[pd.to_numeric(tuned["cv_rmse"]).idxmin(), "model"])
+
+
+# ---------------------------------------------------------------- dürüst karşılaştırma ve belirsizlik
+def naive_predictions(train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
+    """Makine öğrenmesi kullanmayan üç basit tahmin; yalnızca eğitim yıllarının hedefleri kullanılır.
+
+    - persistence: aynı ülke-ürünün eğitimdeki son yılının verimi ("geçen yılki gibi olur").
+    - series_mean: aynı ülke-ürünün eğitim ortalaması.
+    - item_mean: ürünün bütün ülkelerdeki eğitim ortalaması.
+    Geçmişi olmayan ülke-ürün için ürün ortalaması, eğitimde hiç görülmemiş ürün için genel ortalama kullanılır.
+    Satırlar test tablosuyla konumsal olarak eşleşir.
+    """
+    by_series = train.sort_values("Year", kind="stable").groupby(SERIES_KEYS)[TARGET]
+    keys = pd.MultiIndex.from_frame(test[SERIES_KEYS])
+    item_mean = test["Item"].map(train.groupby("Item")[TARGET].mean()).fillna(float(train[TARGET].mean()))
+    fallback = item_mean.to_numpy(dtype=float)
+
+    def lookup(values: pd.Series) -> np.ndarray:
+        found = values.reindex(keys).to_numpy(dtype=float)
+        return np.where(np.isnan(found), fallback, found)
+
+    return pd.DataFrame({"persistence": lookup(by_series.last()), "series_mean": lookup(by_series.mean()),
+                         "item_mean": fallback})
+
+
+def naive_baselines(train: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
+    """Naif tahminlerin test metrikleri: ML modellerinin geçmesi gereken çıta."""
+    preds = naive_predictions(train, test)
+    return pd.DataFrame([{"baseline": c, **regression_metrics(test[TARGET], preds[c])} for c in preds])
+
+
+def per_year_error(preds: dict, test: pd.DataFrame) -> pd.DataFrame:
+    """Her model için test yıllarına göre MAE ve RMSE: eğitimden uzaklaştıkça hata nasıl büyüyor?"""
+    years, y = test["Year"].to_numpy(), test[TARGET].to_numpy()
+    rows = []
+    for name, pred in preds.items():
+        pred = np.asarray(pred, dtype=float)
+        for year in np.unique(years):
+            mask = years == year
+            rows.append({"model": name, "year": int(year), "mae": float(mean_absolute_error(y[mask], pred[mask])),
+                         "rmse": float(np.sqrt(mean_squared_error(y[mask], pred[mask]))), "n": int(mask.sum())})
+    return pd.DataFrame(rows, columns=["model", "year", "mae", "rmse", "n"])
+
+
+def bootstrap_rmse_diff(y, pred, ref, groups, n_boot: int = 2000, seed: int = RANDOM_STATE) -> dict:
+    """RMSE(pred) − RMSE(ref) farkı ve %95 güven aralığı (eşleştirilmiş blok bootstrap).
+
+    Aynı ülke-ürünün yılları birbirine bağımlı olduğu için satırlar değil, ülke-ürün serileri (groups) yerine
+    koyarak örneklenir; iki model her örnekte aynı satırlarla ölçülür. Pozitif fark: pred daha kötü.
+    Aralık 0'ı içeriyorsa iki model arasındaki fark istatistiksel olarak ayırt edilemez.
+    """
+    y, pred, ref = (np.asarray(a, dtype=float) for a in (y, pred, ref))
+    _, inverse = np.unique(np.asarray(groups), return_inverse=True)
+    n_groups = int(inverse.max()) + 1
+    sq_pred = np.bincount(inverse, weights=(y - pred) ** 2, minlength=n_groups)
+    sq_ref = np.bincount(inverse, weights=(y - ref) ** 2, minlength=n_groups)
+    counts = np.bincount(inverse, minlength=n_groups).astype(float)
+    draws = np.random.default_rng(seed).integers(0, n_groups, size=(n_boot, n_groups))
+    weights = np.zeros((n_boot, n_groups))
+    np.add.at(weights, (np.repeat(np.arange(n_boot), n_groups), draws.ravel()), 1)
+    n = weights @ counts
+    diffs = np.sqrt(weights @ sq_pred / n) - np.sqrt(weights @ sq_ref / n)
+    full = np.sqrt(sq_pred.sum() / counts.sum()) - np.sqrt(sq_ref.sum() / counts.sum())
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return {"rmse_diff": float(full), "ci_low": float(lo), "ci_high": float(hi)}
+
+
+def country_folds(df: pd.DataFrame, n_splits: int = 5):
+    """Ülkeye göre gruplanmış katlar (GroupKFold): her katta bir grup ülke eğitimde hiç görülmez."""
+    n = min(n_splits, df["Area"].nunique())
+    yield from GroupKFold(n_splits=n).split(df, groups=df["Area"])
+
+
+def unseen_country_error(df: pd.DataFrame, results: dict, n_splits: int = 5,
+                         n_clusters: int = N_CLUSTERS) -> pd.DataFrame:
+    """Hiç görülmemiş ülkelerde başarı: optimize ayarlarla, ülkeye göre gruplanmış çapraz doğrulama.
+
+    Zamansal testten farklı bir soruyu cevaplar: model bir ülke-ürünün geçmişini bilmeden, ürün, iklim ve
+    pestisit bilgisinden genelleyebiliyor mu? Çıta olarak ürün ortalaması (naif) eklenir; geçmiş olmadığı
+    için "son yılın verimi" burada tanımsızdır.
+    """
+    data = df.reset_index(drop=True)
+    y = data[TARGET].to_numpy()
+    oof = {name: np.zeros(len(data)) for name in results} | {"item_mean": np.zeros(len(data))}
+    for tr, te in country_folds(data, n_splits):
+        train, test = data.iloc[tr], data.iloc[te]
+        for name in results:
+            model = make_pipeline(name, n_clusters=n_clusters).set_params(**_tuned_params(results[name]["tuned"]))
+            model.fit(train[FEATURES], train[TARGET])
+            oof[name][te] = np.clip(model.predict(test[FEATURES]), 0, None)
+        oof["item_mean"][te] = naive_predictions(train, test)["item_mean"].to_numpy()
+    return pd.DataFrame([{"model": name, **regression_metrics(y, pred)} for name, pred in oof.items()])
+
+
+def permutation_table(models: dict, test: pd.DataFrame, n_repeats: int = 10, seed: int = RANDOM_STATE) -> pd.DataFrame:
+    """Permütasyon önemi (test seti): bir ham kolon karıştırılınca RMSE ne kadar artıyor?
+
+    Modelden bağımsızdır (KNN'e de uygulanır) ve ham kolonlarla çalışır: ülke, 100 one-hot kolon yerine tek
+    kolondur. ≈ 0 değer, modelin o girdiye test döneminde tepki vermediğini gösterir. Not: yağış ülke başına
+    sabit olduğu için yağışın önemi kısmen "hangi ülke" bilgisidir.
+    """
+    rows = []
+    for name, model in models.items():
+        result = permutation_importance(model, test[FEATURES], test[TARGET], scoring=SCORING,
+                                        n_repeats=n_repeats, random_state=seed)
+        for feature, mean, std in zip(FEATURES, result.importances_mean, result.importances_std):
+            rows.append({"model": name, "feature": feature, "mean": float(mean), "std": float(std)})
+    return pd.DataFrame(rows, columns=["model", "feature", "mean", "std"])
 
 
 def _tuned_params(estimator) -> dict:
@@ -119,6 +230,7 @@ def _save(fig, path: Path) -> Path:
 
 
 PREFIX_LABELS = {"Item": "Ürün", "Area": "Ülke", "iklim_kumesi": "İklim kümesi"}
+RAW_LABELS = {"Area": "Ülke", "Item": "Ürün", **COLUMN_LABELS}  # ham kolonların Türkçe adları
 PARAM_LABELS = {"n_neighbors": "Komşu sayısı (k)", "max_depth": "Maksimum derinlik"}
 
 
@@ -153,6 +265,25 @@ def plot_model_comparison(table: pd.DataFrame, path: Path) -> Path:
     ax.set_ylabel("")
     ax.set_title("Model karşılaştırması: varsayılan ve optimize")
     ax.legend(title=None, loc="upper right")  # sağ üst boş: en iyi modelin çubukları en kısa
+    return _save(fig, path)
+
+
+def plot_permutation_importance(table: pd.DataFrame, path: Path, models=("knn", "random_forest")) -> Path:
+    """Seçilen modellerin permütasyon önemleri yan yana (hata çubukları: tekrarlar arası standart sapma)."""
+    data = table[table["model"].isin(models)]
+    mean = data.pivot(index="feature", columns="model", values="mean")
+    std = data.pivot(index="feature", columns="model", values="std")
+    order = mean.max(axis=1).sort_values().index
+    labels = {m: MODEL_LABELS.get(m, m) for m in mean.columns}
+    mean = mean.loc[order].rename(index=RAW_LABELS, columns=labels)
+    std = std.loc[order].rename(index=RAW_LABELS, columns=labels)
+    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    mean.plot.barh(ax=ax, xerr=std, width=0.75, capsize=2)
+    ax.axvline(0, color="#1F2421", lw=0.8)
+    ax.set_xlabel("Kolon karıştırılınca test RMSE artışı (t/ha)")
+    ax.set_ylabel("")
+    ax.set_title("Permütasyon önemi (test 2010–2013)")
+    ax.legend(title=None, loc="lower right")
     return _save(fig, path)
 
 
@@ -280,7 +411,6 @@ def write_report(results: dict, train: pd.DataFrame, test: pd.DataFrame, df: pd.
                  path: Path = REPORTS_DIR / "metrics.json", n_clusters: int = N_CLUSTERS) -> dict:
     """Uygulamanın ve raporun okuyacağı özet metrikleri JSON olarak yazar."""
     table = compare_models(results, test[FEATURES], test[TARGET])
-    best = select_best_model(table)
     models = []
     for row in table.to_dict("records"):
         res, tuned_row = results[row["model"]], row["variant"] == "tuned"
@@ -288,12 +418,28 @@ def write_report(results: dict, train: pd.DataFrame, test: pd.DataFrame, df: pd.
         params = res["best_params"] if tuned_row else res.get("default_params", {})
         cv = res["cv_rmse"] if tuned_row else res.get("default_cv_rmse")
         models.append({**row, "best_params": params, "cv_rmse": cv})
+    best = select_best_model(pd.DataFrame(models))  # doğrulama skoruna göre; test seçimde kullanılmaz
+
+    y = test[TARGET].to_numpy()
+    preds = {name: results[name]["tuned"].predict(test[FEATURES]) for name in results}
+    persistence = naive_predictions(train, test)["persistence"].to_numpy()
+    groups = (test["Area"] + "|" + test["Item"]).to_numpy()
+    others = {name: pred for name, pred in preds.items() if name != best} | {"persistence": persistence}
     report = {
         "best_model": best,
+        "selection_metric": "cv_rmse",
         "test_years": [int(test["Year"].min()), int(test["Year"].max())],
         "models": models,
+        "baselines": naive_baselines(train, test).to_dict("records"),
+        # rmse_diff > 0: model en iyi modelden kötü; güven aralığı 0'ı içeriyorsa fark ayırt edilemez
+        "bootstrap": [{"model": name, "reference": best, **bootstrap_rmse_diff(y, pred, preds[best], groups)}
+                      for name, pred in others.items()],
+        "per_year": per_year_error(preds | {"persistence": persistence}, test).to_dict("records"),
         "split_comparison": split_comparison(df, results, n_clusters).to_dict("records") if df is not None else [],
+        "unseen_country": (unseen_country_error(df, results, n_clusters=n_clusters).to_dict("records")
+                           if df is not None else []),
         "per_item": per_item_error(results[best]["tuned"], test).to_dict("records"),
+        "permutation_importance": permutation_table({n: r["tuned"] for n, r in results.items()}, test).to_dict("records"),
         "train_ranges": {c: [float(train[c].min()), float(train[c].max())] for c in NUM_COLS},
     }
     path = Path(path)

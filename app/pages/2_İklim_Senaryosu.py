@@ -12,7 +12,7 @@ import streamlit as st
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
 from app.style import ACCENT, AMBER, INK, MUTED, card, footnote, pill, setup_page, sidebar_scope, stat, stats, \
     takeaway, tech_label, tr_axis
-from app.utils import (MODEL_LABELS, default_inputs, format_tr, item_label, scenario_curve, scenario_model_name,
+from app.utils import (MODEL_LABELS, default_inputs, format_tr, item_label, interactive_model_name, scenario_curve,
                        scenario_summary, signed_pct)
 
 setup_page("İklim Senaryosu", "İklim senaryosu",
@@ -38,8 +38,9 @@ with card("ayarlar", "Senaryo"):
     lo, hi = st.slider("Sıcaklık değişimi", -3.0, 5.0, (-1.0, 3.0), step=0.25, format="%+.2f °C",
                        help="Bugünkü ortalama sıcaklığa eklenecek en düşük ve en yüksek değişim.")
 with st.expander("Gelişmiş: Model seçimi"):
-    model_name, model = model_selector(models, report, "senaryo", default=scenario_model_name(models))
-    st.caption("Varsayılan Random Forest'tır: sıcaklık değişimine tepki veren en isabetli model.")
+    model_name, model = model_selector(models, report, "senaryo", default=interactive_model_name(models))
+    st.caption(f"Varsayılan {MODEL_LABELS[interactive_model_name(models)]}: sıcaklık değişimine tepki veren en "
+               "isabetli model. KNN geçmiş yılları tekrarladığı için burada düz bir çizgi verir.")
 sidebar_scope(df, MODEL_LABELS[model_name])
 
 if model_name == "knn":

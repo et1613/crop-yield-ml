@@ -6,7 +6,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.config import COLUMN_LABELS, MODEL_LABELS, NUM_COLS  # noqa: F401 (sayfalar buradan içe aktarır)
+from src.config import COLUMN_LABELS, MODEL_LABELS, NAIVE_LABELS, NUM_COLS  # noqa: F401 (sayfalar buradan içe aktarır)
 from src.train import FEATURES, MODEL_NAMES
 
 DEFAULT_COUNTRY = "Turkey"
@@ -36,8 +36,8 @@ def load_artifacts(models_dir: Path, report_path: Path) -> tuple[dict, dict] | N
 
     metrics.json yoksa, okunamıyorsa, gerekli anahtarlardan biri eksikse veya en iyi modelin dosyası
     yoksa/okunamıyorsa None döner (sayfa uyarı gösterir).
-    Diğer model dosyalarından eksik veya bozuk olan atlanır: Random Forest dosyası (≈ 96 MB) GitHub'a
-    konmadığı için repo klonlandığında sadece yeniden eğitilince gelir.
+    Diğer model dosyalarından eksik veya bozuk olan atlanır: biri silinse ya da bozulsa da uygulama kalan
+    modellerle açılır (bütün model dosyaları repoda; en büyüğü Random Forest, ≈ 27 MB).
     """
     models_dir, report_path = Path(models_dir), Path(report_path)
     if not report_path.exists():
@@ -99,14 +99,19 @@ def extrapolation_flags(inputs: dict, train_ranges: dict) -> list[str]:
             and not (train_ranges[c][0] <= inputs[c] <= train_ranges[c][1])]
 
 
-def scenario_model_name(models: dict) -> str:
-    """İklim senaryosu için varsayılan model.
+def interactive_model_name(models: dict) -> str:
+    """Etkileşimli sayfaların (Tahmin, İklim senaryosu) varsayılan modeli.
 
-    KNN en iyi test skorunu verse de tahmini sıcaklıkla değişmez: en yakın komşular her zaman aynı
-    ülke-ürünün kayıtlarıdır (notebook 02, bölüm 8). Bu yüzden senaryoda iklime duyarlı bir ağaç
-    modeli tercih edilir: varsa Random Forest, yoksa Karar Ağacı.
+    KNN zamansal testte en düşük hatayı verse de tahmini aynı ülke-ürünün son yıllarının ortalamasıdır
+    (korelasyon 0,9998): sıcaklık, yağış ve pestisit kutularına tepki vermez ve hiç görülmemiş ülkelerde naif
+    ürün ortalamasından bile kötüdür. KNN ile Random Forest arasındaki test farkı bootstrap güven aralığında
+    0'ı içerir (ayırt edilemez). Bu yüzden varsayılan, girdilere tepki veren ve yeni ülkelerde en iyi
+    genelleyen Random Forest'tır; yoksa Karar Ağacı, o da yoksa yüklü ilk model (raporlar/metrics.json).
     """
-    return "random_forest" if "random_forest" in models else "tree"
+    for name in ("random_forest", "tree"):
+        if name in models:
+            return name
+    return next(iter(models))
 
 
 def scenario_curve(model, base_inputs: dict, deltas=np.arange(-1, 3.25, 0.25)) -> pd.DataFrame:

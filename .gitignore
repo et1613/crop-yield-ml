@@ -7,4 +7,7 @@ __pycache__/
 .pytest_cache/
 *.zip
 .superpowers/
-models/random_forest.joblib
+# gizli bilgiler asla repoya girmez
+kaggle.json
+.env
+.streamlit/secrets.toml

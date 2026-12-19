@@ -135,7 +135,7 @@ def test_saved_artifacts_match_code_definitions(toy_df):
     X = clean(toy_df)[FEATURES].head(5)
     for name, cls in ROSTER.items():
         path = MODELS_DIR / f"{name}.joblib"
-        if not path.exists():  # random_forest repoda yok (.gitignore)
+        if not path.exists():  # eğitim hiç çalıştırılmadıysa
             continue
         model = joblib.load(path)
         assert isinstance(model, TransformedTargetRegressor)
@@ -148,12 +148,19 @@ def test_saved_artifacts_match_code_definitions(toy_df):
 
 
 def test_committed_model_files_stay_small():
-    """GitHub 50 MB üstünde uyarır, 100 MB'ta reddeder. Büyük Random Forest dosyası .gitignore'da."""
+    """GitHub 50 MB üstünde uyarır, 100 MB'ta reddeder. Bütün modeller (Random Forest dahil) repoda olmalı."""
     ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
-    assert "models/random_forest.joblib" in ignored
+    assert "models/" not in ignored  # temiz klon, uygulamanın kullandığı her modeli içerir
     for path in MODELS_DIR.glob("*.joblib"):
-        if path.name != "random_forest.joblib":
-            assert path.stat().st_size < 50 * 1024 * 1024, path.name
+        assert path.stat().st_size < 50 * 1024 * 1024, path.name
+
+
+def test_random_forest_tree_budget_keeps_model_committable():
+    """Ağaç sayısı bir kapasite ayarı değil, varyans/süre ayarıdır: 350 ağaç CV RMSE'yi 100 ağaca göre yalnızca
+    %0,4 iyileştiriyordu (1,931 → 1,924) ama dosyayı 27 MB'tan 96 MB'a çıkarıyordu. Üst sınır 100 ağaç."""
+    from src.train import M
+
+    assert max(PARAM_GRIDS["random_forest"][M + "n_estimators"]) <= 100
 
 
 # --- Hiperparametre optimizasyonu -----------------------------------------------------------

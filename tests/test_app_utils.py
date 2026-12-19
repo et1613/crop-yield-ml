@@ -111,7 +111,7 @@ def test_load_artifacts_falls_back_to_best_model_file(tmp_path, toy_df):
 
     import joblib
 
-    # En iyi model random_forest ama dosyası repoda yok; best_model.joblib var
+    # En iyi model random_forest ama kendi dosyası eksik; best_model.joblib var
     joblib.dump(ConstModel(3.0), tmp_path / "best_model.joblib")
     joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
     _write_report(tmp_path, "random_forest")
@@ -121,13 +121,15 @@ def test_load_artifacts_falls_back_to_best_model_file(tmp_path, toy_df):
     assert predict_yield(models["random_forest"], inputs) == 3.0
 
 
-def test_scenario_model_prefers_climate_sensitive():
-    from app.utils import scenario_model_name
+def test_interactive_model_prefers_input_sensitive_models():
+    """Etkileşimli sayfaların varsayılanı girdilere tepki veren model; KNN sadece son çare."""
+    from app.utils import interactive_model_name
 
     all_models = {n: object() for n in ["linear", "poly_ridge", "knn", "tree", "random_forest"]}
-    assert scenario_model_name(all_models) == "random_forest"
+    assert interactive_model_name(all_models) == "random_forest"
     without_rf = {n: m for n, m in all_models.items() if n != "random_forest"}
-    assert scenario_model_name(without_rf) == "tree"
+    assert interactive_model_name(without_rf) == "tree"
+    assert interactive_model_name({"knn": object()}) == "knn"  # sadece en iyi model yüklüyse çökmez
 
 
 def test_scenario_curve_shape(toy_df):

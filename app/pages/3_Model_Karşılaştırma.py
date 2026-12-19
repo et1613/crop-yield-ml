@@ -1,4 +1,4 @@
-"""Model karşılaştırma: hangi model ne kadar isabetli; teknik ayrıntılar en altta."""
+"""Model karşılaştırma: hangi model, hangi durumda ne kadar isabetli; teknik ayrıntılar en altta."""
 import sys
 from pathlib import Path
 
@@ -10,73 +10,112 @@ import pandas as pd
 import streamlit as st
 
 from app.common import require_artifacts
-from app.style import ACCENT, SAGE, SERIES, card, footnote, setup_page, sidebar_scope, stat, stats, takeaway, \
-    tech_label, tr_axis
-from app.utils import MODEL_LABELS, format_params, format_tr, item_label
+from app.style import ACCENT, INK, NEUTRAL, SAGE, SERIES, card, footnote, setup_page, sidebar_scope, stat, stats, \
+    takeaway, tech_label, tr_axis
+from app.utils import MODEL_LABELS, NAIVE_LABELS, format_params, format_tr, interactive_model_name, item_label
 from src.config import FIGURES_DIR
 
 setup_page("Model Karşılaştırma", "Model karşılaştırma",
-           "Beş farklı yöntemi, hiç görmedikleri yıllarda ne kadar isabetli tahmin yaptıklarına göre karşılaştırır.")
+           "Beş yöntemin hiç görmedikleri yıllarda ve hiç görmedikleri ülkelerde ne kadar isabetli olduğunu, "
+           "basit bir naif tahminle birlikte karşılaştırır.")
 
 models, report = require_artifacts()
 y0, y1 = report["test_years"]
 best = report["best_model"]
-sidebar_scope(None, f"{MODEL_LABELS[best]} (en isabetli)")
+app_model = interactive_model_name(models)
+sidebar_scope(None, MODEL_LABELS[app_model])
 
 table = pd.DataFrame(report["models"])
 table["Model"] = table["model"].map(MODEL_LABELS)
-tuned = table[table["variant"] == "tuned"].sort_values("mae").reset_index(drop=True)
-best_row = tuned[tuned["model"] == best].iloc[0]
-others = tuned[tuned["model"] != best]
-linear_like = tuned[tuned["model"].isin(["linear", "poly_ridge"])]
+tuned = table[table["variant"] == "tuned"].set_index("model").sort_values("mae")
+naive = {b["baseline"]: b for b in report.get("baselines", [])}
+unseen = {r["model"]: r for r in report.get("unseen_country", [])}
+unseen_models = {m: r for m, r in unseen.items() if m in MODEL_LABELS}
+KNOWN, NEW = "Bilinen ülkeler, gelecek yıllar", "Hiç görülmemiş ülkeler"
 
 # --- Özet ---------------------------------------------------------------------------------------
-close = others[others["mae"] <= best_row["mae"] * 1.5]
-sentence = (f"<b>{MODEL_LABELS[best]}</b> en isabetli model: {y0}–{y1} yıllarında tahminleri gerçek verimden "
-            f"ortalama <b>{format_tr(best_row['mae'], 2)} t/ha</b> saptı.")
-if len(close):
-    names = " ve ".join(f"{r.Model} ({format_tr(r.mae, 2)})" for r in close.itertuples())
-    sentence += f" {names} buna yakın"
-    if len(linear_like):
-        ratio = linear_like["mae"].min() / best_row["mae"]
-        sentence += f"; doğrusal modeller yaklaşık {format_tr(ratio, 1)} kat daha fazla sapıyor."
-    else:
-        sentence += "."
-takeaway(sentence)
+known_best = tuned["mae"].idxmin()
+parts = [f"Bilinen ülke ve ürünlerde {y0}–{y1} yıllarını tahmin ederken en düşük sapma "
+         f"<b>{MODEL_LABELS[known_best]}</b> modelinde (ortalama {format_tr(tuned.loc[known_best, 'mae'], 2)} t/ha)."]
+if "persistence" in naive:
+    p_mae = naive["persistence"]["mae"]
+    gap = p_mae - tuned.loc[known_best, "mae"]
+    relation = "aynı düzeyde" if abs(gap) < 0.1 else ("daha da iyi" if gap < 0 else "daha kötü")
+    parts.append(f"Her ülke-ürünün son verimini aynen tekrarlayan naif tahmin ({format_tr(p_mae, 2)} t/ha) de "
+                 f"{relation}: geçmişi bilinen bir seriyi kısa vadede tahmin ederken bu basit yöntemi geçmek zor.")
+if unseen_models:
+    u_best = min(unseen_models, key=lambda m: unseen_models[m]["mae"])
+    text = (f"Hiç görülmemiş ülkelerde ise en iyisi <b>{MODEL_LABELS[u_best]}</b> "
+            f"({format_tr(unseen_models[u_best]['mae'], 2)} t/ha")
+    if "item_mean" in unseen:
+        text += f"; naif ürün ortalaması {format_tr(unseen['item_mean']['mae'], 2)} t/ha"
+    parts.append(text + ").")
+    if u_best == app_model:
+        parts.append(f"Uygulama bu yüzden {MODEL_LABELS[app_model]} kullanır; koşullara tepki veren en isabetli "
+                     "model de odur.")
+takeaway(" ".join(parts))
 
-stats(
-    stat("En isabetli model", MODEL_LABELS[best]),
-    stat("Ortalama sapma", format_tr(best_row["mae"], 2), "t/ha"),
-    stat("Açıkladığı değişim", f"%{format_tr(best_row['r2'] * 100, 0)}"),
-)
+boxes = [stat("Uygulamanın modeli", MODEL_LABELS[app_model])]
+if app_model in tuned.index:
+    boxes.append(stat("Bilinen ülkelerde ortalama sapma", format_tr(tuned.loc[app_model, "mae"], 2), "t/ha"))
+if app_model in unseen:
+    boxes.append(stat("Yeni ülkelerde ortalama sapma", format_tr(unseen[app_model]["mae"], 2), "t/ha"))
+stats(*boxes)
 
-left, right = st.columns([1, 1], gap="large")
+scenario = st.segmented_control("Durum", [KNOWN, NEW] if unseen_models else [KNOWN], default=KNOWN,
+                                key="cmp_scenario", label_visibility="collapsed") or KNOWN
+if scenario == KNOWN:
+    rows = [{"Ad": MODEL_LABELS[m], "mae": r["mae"], "naif": False} for m, r in tuned.iterrows()]
+    if "persistence" in naive:
+        rows.append({"Ad": NAIVE_LABELS["persistence"], "mae": naive["persistence"]["mae"], "naif": True})
+    hint = f"Bilinen ülkeler, {y0}–{y1}: modeller bu yılları hiç görmeden tahmin etti."
+else:
+    rows = [{"Ad": MODEL_LABELS[m], "mae": r["mae"], "naif": False} for m, r in unseen_models.items()]
+    if "item_mean" in unseen:
+        rows.append({"Ad": NAIVE_LABELS["item_mean"], "mae": unseen["item_mean"]["mae"], "naif": True})
+    hint = "Yeni ülkeler: her seferinde ülkelerin beşte biri eğitimden tamamen çıkarılıp tahmin edildi."
+bars = pd.DataFrame(rows).sort_values("mae").reset_index(drop=True)
+winner = bars.loc[~bars["naif"], "mae"].idxmin()
+bars["Durum"] = ["Naif tahmin" if is_naive else ("En iyi model" if i == winner else "Diğer modeller")
+                 for i, is_naive in zip(bars.index, bars["naif"])]
+bars["Etiket"] = bars["mae"].map(lambda v: format_tr(v, 2))
+
+left, right = st.columns([1, 1.2], gap="large")
 with left:
-    with card("sapma", "Ortalama sapma (t/ha)", "Kısa çubuk daha iyi. Değerler hiç görülmemiş test yıllarına ait."):
-        bars = tuned.assign(Durum=lambda d: d["model"].eq(best).map({True: "En isabetli", False: "Diğer"}),
-                            Etiket=lambda d: d["mae"].map(lambda v: format_tr(v, 2)))
+    with card("sapma", "Ortalama sapma (t/ha)", hint + " Kısa çubuk daha iyi; koyu yeşil en iyi model, gri naif tahmin."):
         base = alt.Chart(bars).encode(
-            y=alt.Y("Model:N", title=None, sort=list(bars["Model"]), axis=alt.Axis(labelLimit=220)),
-            x=alt.X("mae:Q", title=None, axis=tr_axis(tickCount=5), scale=alt.Scale(domain=[0, bars["mae"].max() * 1.18])))
-        chart = base.mark_bar(height=22).encode(
-            color=alt.Color("Durum:N", legend=None, scale=alt.Scale(domain=["En isabetli", "Diğer"], range=[ACCENT, SAGE])),
-            tooltip=[alt.Tooltip("Model:N"), alt.Tooltip("mae:Q", title="Ortalama sapma (t/ha)", format=".2f")],
-        ) + base.mark_text(align="left", dx=6, fontSize=12, color="#1E2420").encode(text="Etiket:N")
-        st.altair_chart(chart.properties(height=230), width="stretch")
+            y=alt.Y("Ad:N", title=None, sort=list(bars["Ad"]), axis=alt.Axis(labelLimit=230)),
+            x=alt.X("mae:Q", title=None, axis=None,  # değerler çubuk uçlarında yazılı; sağda etiket payı
+                    scale=alt.Scale(domain=[0, bars["mae"].max() * 1.45])))
+        chart = base.mark_bar(height=20).encode(
+            color=alt.Color("Durum:N", legend=None,
+                            scale=alt.Scale(domain=["En iyi model", "Diğer modeller", "Naif tahmin"],
+                                            range=[ACCENT, SAGE, NEUTRAL])),
+            tooltip=[alt.Tooltip("Ad:N", title="Yöntem"), alt.Tooltip("mae:Q", title="Ortalama sapma (t/ha)", format=".2f")],
+        ) + base.mark_text(align="left", dx=6, fontSize=12, color=INK).encode(text="Etiket:N")
+        st.altair_chart(chart.properties(height=250), width="stretch")
 with right:
-    with card("tablo", "Özet tablo"):
+    with card("tablo", "Özet tablo", "Ortalama sapma (t/ha), bilinen ve hiç görülmemiş ülkelerde. Naif satır, "
+                                    "modellerin geçmesi gereken çıtadır."):
         simple = pd.DataFrame({
-            "Model": tuned["Model"],
-            "Ortalama sapma": tuned["mae"].map(lambda v: f"{format_tr(v, 2)} t/ha"),
-            "Açıklanan değişim": tuned["r2"].map(lambda v: f"%{format_tr(v * 100, 0)}"),
+            "Model": [MODEL_LABELS[m] for m in tuned.index],
+            "Bilinen ülke": [tuned.loc[m, "mae"] for m in tuned.index],
+            "Yeni ülke": [unseen[m]["mae"] if m in unseen else None for m in tuned.index],
         })
+        if "persistence" in naive:
+            simple.loc[len(simple)] = ["Naif tahmin", naive["persistence"]["mae"],
+                                       unseen["item_mean"]["mae"] if "item_mean" in unseen else None]
+        for col in ["Bilinen ülke", "Yeni ülke"]:
+            simple[col] = simple[col].map(lambda v: "—" if v is None or pd.isna(v) else format_tr(v, 2))
         st.dataframe(simple, hide_index=True, width="stretch", column_config={
-            "Ortalama sapma": st.column_config.TextColumn(help="Tahminin gerçek verimden ortalama ne kadar saptığı (MAE)."),
-            "Açıklanan değişim": st.column_config.TextColumn(
-                help="Verimdeki farkların ne kadarını açıklayabildiği (R²); %100 kusursuz demektir."),
+            "Bilinen ülke": st.column_config.TextColumn(
+                help=f"{y0}–{y1} test yıllarında ortalama mutlak sapma (MAE). Naif: son yılın verimi."),
+            "Yeni ülke": st.column_config.TextColumn(
+                help="Ülkeye göre gruplanmış 5 katlı çapraz doğrulamada ortalama mutlak sapma (MAE). "
+                     "Naif: ürün ortalaması."),
         })
 
-with card("urun", f"Hangi üründe ne kadar sapma? ({MODEL_LABELS[best]})",
+with card("urun", f"Hangi üründe ne kadar sapma? ({MODEL_LABELS[best]}, bilinen ülkeler)",
           "Patates, manyok gibi yüksek verimli yumru ürünlerde sapma doğal olarak daha büyük."):
     per_item = pd.DataFrame(report["per_item"]).assign(Ürün=lambda d: d["Item"].map(item_label),
                                                        Etiket=lambda d: d["mae"].map(lambda v: format_tr(v, 2)))
@@ -88,31 +127,34 @@ with card("urun", f"Hangi üründe ne kadar sapma? ({MODEL_LABELS[best]})",
     item_chart = item_base.mark_bar(color=ACCENT, height=16).encode(
         tooltip=[alt.Tooltip("Ürün:N"), alt.Tooltip("mae:Q", title="Ortalama sapma (t/ha)", format=".2f"),
                  alt.Tooltip("n:Q", title="Test kaydı")]
-    ) + item_base.mark_text(align="left", dx=5, fontSize=11, color="#5F6861").encode(
-        text="Etiket:N")
+    ) + item_base.mark_text(align="left", dx=5, fontSize=11, color="#5F6861").encode(text="Etiket:N")
     st.altair_chart(item_chart.properties(height=300), width="stretch")
 
-footnote(f"Modeller {int(report['train_ranges']['Year'][0])}–{y0 - 1} verisiyle eğitildi ve {y0}–{y1} yıllarında "
-         "sınandı; böylece gerçekten bilinmeyen yılları tahmin etme başarısı ölçüldü.")
+footnote(f"Modeller {int(report['train_ranges']['Year'][0])}–{y0 - 1} verisiyle eğitildi. Model seçimi yalnızca bu "
+         f"yıllar içindeki doğrulamayla yapıldı; {y0}–{y1} test yılları en sonda, bütün modeller için bir kez kullanıldı.")
 
 # --- Teknik detaylar ------------------------------------------------------------------------------
 FIGURES = {
     "Tahmin ve gerçek": (["pred_vs_actual"], "Noktalar köşegene ne kadar yakınsa tahmin o kadar iyi; yüksek verimlerde dağılma artıyor."),
     "Hatalar": (["residuals"], "Hata, verim büyüdükçe genişliyor (huni şekli). Ortalama hata pozitif: modeller artan trendin gerisinde kalıyor."),
-    "Öznitelik önemi": (["feature_importance"], "Random Forest'a göre en belirleyici bilgi ürün tipi; ardından pestisit, sıcaklık ve yağış. Soldaki grafik one-hot kolonları ham özniteliğe göre toplar."),
+    "Permütasyon önemi": (["permutation_importance"], "Test setinde bir kolon karıştırılınca hatanın ne kadar arttığı. KNN'de sıcaklık, yağış ve pestisitin etkisi sıfıra yakın: tahmini neredeyse yalnızca ülke ve ürün belirliyor. Random Forest koşullara da tepki veriyor; ama yağış ve pestisit ülke düzeyinde olduğu için bu önem kısmen 'hangi ülke' bilgisidir. Yılın önemi sıfır: test yıllarının hepsi eğitimden sonra olduğu için ağaçlar ve KNN onları birbirinden ayırt etmiyor."),
+    "Öznitelik önemi": (["feature_importance"], "Random Forest'ın impurity tabanlı önemi (eğitim verisinden). En belirleyici bilgi ürün tipi. Soldaki grafik one-hot kolonları ham özniteliğe göre toplar; impurity önemi sürekli değişkenlere yatkın olduğu için permütasyon önemiyle birlikte okunmalı."),
     "Doğrulama eğrileri": (["val_knn_k", "val_tree_depth"], "KNN'de küçük k ezberler, büyük k aşırı düzleştirir; ağaçta derinlik arttıkça eğitim hatası sıfıra iner ama doğrulama hatası bir noktadan sonra iyileşmez."),
     "Karar ağacı": (["tree_depth3"], "Derinliği 3 ile sınırlı ağaç: ilk bölmeler ürün tipine göre. Yapraklardaki değerler log(1 + verim) cinsinden."),
     "Aralık dışı": (["extrapolation"], "Türkiye / Buğday, diğer girişler 2013 değerinde. Ağaç ve orman eğitim aralığının dışında sabit tahmin verir; lineer ve polinom model çizgiyi sınırsız uzatır. KNN iklim girdisine neredeyse tepki vermez."),
 }
 WIDE = {"tree_depth3", "extrapolation", "feature_importance"}  # yatay geniş grafikler tam genişlikte
+NAMES = {**MODEL_LABELS, **NAIVE_LABELS}
 
 with st.expander("Teknik detaylar"):
     tech_label("Değerlendirme yöntemi")
     st.markdown(f"Zamansal ayrım: eğitim 1990–{y0 - 1}, test {y0}–{y1}. Hiperparametreler yalnızca eğitim yılları "
                 "içinde, yıl sınırına uyan 5 katlı zaman serisi çapraz doğrulamasıyla (CV) seçildi; ölçüt RMSE. "
-                "Hedef log ölçekte öğrenilir, tahmin t/ha'ya geri çevrilir.")
+                f"**En iyi model de CV RMSE'ye göre seçilir** (sonuç: {MODEL_LABELS[best]}); test yılları seçimden "
+                "sonra, bütün modellerin son ölçümü için bir kez kullanılır. Hedef log ölçekte öğrenilir, tahmin "
+                "t/ha'ya geri çevrilir.")
 
-    tech_label("Tüm metrikler (varsayılan ve optimize)")
+    tech_label("Tüm metrikler (varsayılan ve optimize, test)")
     full = table.assign(Varyant=table["variant"].map({"default": "Varsayılan", "tuned": "Optimize"}))
     full["cv_rmse"] = pd.to_numeric(full["cv_rmse"], errors="coerce")
     st.dataframe(
@@ -126,9 +168,69 @@ with st.expander("Teknik detaylar"):
             "fit_seconds": st.column_config.NumberColumn("Eğitim süresi (sn)", format="%.1f"),
         })
 
+    if naive:
+        tech_label("Naif karşılaştırma tahminleri (test)")
+        naive_df = pd.DataFrame(report["baselines"]).assign(Tahmin=lambda d: d["baseline"].map(NAMES))
+        st.dataframe(naive_df[["Tahmin", "r2", "mae", "rmse"]], hide_index=True, width="stretch", column_config={
+            "r2": st.column_config.NumberColumn("R²", format="%.3f"),
+            "mae": st.column_config.NumberColumn("MAE (t/ha)", format="%.3f"),
+            "rmse": st.column_config.NumberColumn("RMSE (t/ha)", format="%.3f")})
+        st.caption("Makine öğrenmesi kullanmayan tahminler; yalnızca eğitim yıllarının verimleri kullanılır. "
+                   "Geçmişi olmayan seriler için ürün ortalamasına düşülür. KNN'in tahmini, aynı serinin son iki "
+                   "eğitim yılının ortalamasına çok yakındır; naif tahminle başa baş olmasının nedeni budur.")
+
+    if report.get("bootstrap"):
+        tech_label("Fark anlamlı mı? (eşleştirilmiş blok bootstrap)")
+        boot = pd.DataFrame(report["bootstrap"])
+
+        def verdict(r):
+            if r["ci_low"] > 0:
+                return f"{MODEL_LABELS[best]} anlamlı biçimde daha iyi"
+            if r["ci_high"] < 0:
+                return f"{MODEL_LABELS[best]} anlamlı biçimde daha kötü"
+            return "ayırt edilemez"
+
+        boot = boot.assign(Model=boot["model"].map(NAMES), Aralık=[
+            f"[{format_tr(lo, 3)}; {format_tr(hi, 3)}]" for lo, hi in zip(boot["ci_low"], boot["ci_high"])],
+            Sonuç=boot.apply(verdict, axis=1))
+        st.dataframe(boot[["Model", "rmse_diff", "Aralık", "Sonuç"]], hide_index=True, width="stretch", column_config={
+            "rmse_diff": st.column_config.NumberColumn(f"RMSE farkı ({MODEL_LABELS[best]}'e göre)", format="%+.3f"),
+            "Aralık": st.column_config.TextColumn("%95 güven aralığı")})
+        st.caption("Test seti, ülke-ürün serileri yerine konarak 2.000 kez yeniden örneklendi; iki model her örnekte "
+                   "aynı satırlarla ölçüldü. Pozitif fark: model en iyiden kötü. Aralık 0'ı içeriyorsa fark ayırt edilemez.")
+
+    if report.get("per_year"):
+        tech_label("Yıllara göre hata (eğitimden uzaklaştıkça)")
+        per_year = pd.DataFrame(report["per_year"]).assign(Model=lambda d: d["model"].map(NAMES))
+        order = list(per_year.groupby("Model")["rmse"].mean().sort_values().index)
+        year_chart = alt.Chart(per_year).mark_line(point=True).encode(
+            x=alt.X("year:O", title=None),
+            y=alt.Y("rmse:Q", title="RMSE (t/ha)", axis=tr_axis(tickCount=5)),
+            color=alt.Color("Model:N", title=None, sort=order, legend=alt.Legend(orient="bottom", columns=3)),
+            strokeDash=alt.condition(alt.FieldOneOfPredicate("model", list(NAIVE_LABELS)), alt.value([5, 4]),
+                                     alt.value([1, 0])),
+            tooltip=[alt.Tooltip("Model:N"), alt.Tooltip("year:O", title="Yıl"),
+                     alt.Tooltip("rmse:Q", title="RMSE", format=".3f")],
+        ).properties(height=260)
+        st.altair_chart(year_chart, width="stretch")
+        st.caption("Bütün yöntemlerin hatası yıl ilerledikçe büyüyor: verim artmaya devam ediyor, ama ağaçlar ve KNN "
+                   "eğitimde görmedikleri seviyelere çıkamıyor. Kesikli çizgi naif tahmin.")
+
+    if unseen:
+        tech_label("Hiç görülmemiş ülkeler (ülkeye göre gruplanmış CV)")
+        unseen_df = pd.DataFrame(report["unseen_country"]).assign(Model=lambda d: d["model"].map(NAMES))
+        st.dataframe(unseen_df.sort_values("rmse")[["Model", "r2", "mae", "rmse"]], hide_index=True, width="stretch",
+                     column_config={"r2": st.column_config.NumberColumn("R²", format="%.3f"),
+                                    "mae": st.column_config.NumberColumn("MAE (t/ha)", format="%.3f"),
+                                    "rmse": st.column_config.NumberColumn("RMSE (t/ha)", format="%.3f")})
+        st.caption("GroupKFold (5 kat, tüm yıllar): her katta ülkelerin yaklaşık beşte biri eğitimden tamamen çıkarıldı. "
+                   "Seri geçmişi olmadığı için KNN'in 'son yıllara bakma' yolu kapanır; ürün, iklim ve pestisitten "
+                   "genelleyebilen model öne çıkar.")
+
     pivot = table.pivot(index="model", columns="variant", values="rmse")
     gain = ((pivot["default"] - pivot["tuned"]) / pivot["default"] * 100)
     top_gain = gain.idxmax()
+    tech_label("Varsayılan ve optimize (test RMSE)")
     variant_chart = alt.Chart(full).mark_bar(height=10).encode(
         y=alt.Y("Model:N", title=None, sort=alt.EncodingSortField("rmse", op="min")),
         yOffset=alt.YOffset("Varyant:N", sort=["Varsayılan", "Optimize"]),
@@ -139,16 +241,17 @@ with st.expander("Teknik detaylar"):
     ).properties(height=240)
     st.altair_chart(variant_chart, width="stretch")
     st.caption(f"Optimizasyon en çok {MODEL_LABELS[top_gain]} modelini iyileştirdi (%{format_tr(gain[top_gain], 1)}). "
-               "Karar ağacında optimize model testte biraz daha kötü: arama eğitim yıllarındaki hatayı küçültür, "
+               "Optimize bir model testte biraz daha kötü çıkabilir: arama eğitim yıllarındaki hatayı küçültür, "
                "test dönemini garanti etmez.")
 
     tech_label("Seçilen hiperparametreler")
-    params = tuned[["Model"]].assign(
-        Seçilen=tuned["best_params"].map(format_params),
-        Varsayılan=[format_params(table[(table["model"] == m) & (table["variant"] == "default")]["best_params"].iloc[0])
-                    if ((table["model"] == m) & (table["variant"] == "default")).any() else "—" for m in tuned["model"]],
-        CV=pd.to_numeric(tuned["cv_rmse"], errors="coerce"))
-    st.dataframe(params, hide_index=True, width="stretch", column_config={
+    tuned_rows = table[table["variant"] == "tuned"]
+    defaults = {r["model"]: r["best_params"] for r in report["models"] if r["variant"] == "default"}
+    params = tuned_rows[["Model"]].assign(
+        Seçilen=tuned_rows["best_params"].map(format_params),
+        Varsayılan=[format_params(defaults[m]) if m in defaults else "—" for m in tuned_rows["model"]],
+        CV=pd.to_numeric(tuned_rows["cv_rmse"], errors="coerce"))
+    st.dataframe(params.sort_values("CV"), hide_index=True, width="stretch", column_config={
         "CV": st.column_config.NumberColumn("CV RMSE", format="%.3f")})
 
     if report["split_comparison"]:

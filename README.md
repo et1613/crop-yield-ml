@@ -1,32 +1,37 @@
-# 🌾 Tarımsal Ürün Verimi Tahmini (Crop Yield Prediction)
+# Tarımsal Ürün Verimi Tahmini (Crop Yield Prediction)
+
+- **Ders:** Makine Öğrenmesine Giriş, İstanbul Üniversitesi-Cerrahpaşa Bilgisayar Mühendisliği (2026-27 Güz)
+- **Öğretim üyesi:** Doç. Dr. M. Erdem İsenkul
+- **Hazırlayan:** [Ad Soyad] ([Öğrenci No])
+- **Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). FAO ve Dünya Bankası kaynaklı; Kaggle'da lisansı World Bank Dataset Terms of Use.
+- **Rapor:** [reports/rapor.md](reports/rapor.md) · **Sınav çalışma notları:** [CALISMA_NOTLARI.md](CALISMA_NOTLARI.md)
 
 Bu proje bir **denetimli regresyon** problemidir: ülke (`Area`), ürün (`Item`), yıl (`Year`), yıllık yağış (`average_rain_fall_mm_per_year`), pestisit (`pesticides_tonnes`) ve ortalama sıcaklıktan (`avg_temp`) hektar başına ürün verimini tahmin eder. Hedef `hg/ha_yield / 10.000` ile **t/ha** birimine çevrilir. Motivasyon gıda güvenliği ve verimin iklime duyarlılığı. Beş makine öğrenmesi modeli karşılaştırıldı ve sonuçlar bir Streamlit web uygulamasıyla sunuldu. Türkiye verisine odaklanılıyor (veride 6 ürünle var).
-
-**Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). FAO ve Dünya Bankası kaynaklı; Kaggle'da lisansı World Bank Dataset Terms of Use.
-**Rapor:** [reports/rapor.md](reports/rapor.md)
 
 ![Uygulama](reports/figures/app_tahmin.png)
 
 ## Sonuçlar (kısa)
 
-Modeller 1990–2009 verisiyle eğitildi ve 2010–2013 yıllarında test edildi (zamansal ayrım). Hiperparametreler yıl sınırına uyan 5 katlı zaman serisi çapraz doğrulamasıyla (`YearTimeSeriesSplit`) seçildi; doğrulama yılları her katta eğitim yıllarından sonradır.
+Modeller 1990–2009 verisiyle eğitildi ve 2010–2013 yıllarında test edildi (zamansal ayrım). Hiperparametreler yıl sınırına uyan 5 katlı zaman serisi çapraz doğrulamasıyla (`YearTimeSeriesSplit`) seçildi. **En iyi model de CV RMSE'ye göre seçildi; test yılları seçimde kullanılmadı**, bütün modeller için yalnızca son ölçümde kullanıldı.
 
-| Model | R² | MAE (t/ha) | RMSE (t/ha) | En iyi hiperparametreler |
-|---|---|---|---|---|
-| **KNN** ⭐ | **0,939** | **1,030** | **2,162** | k = 2, Manhattan, mesafe ağırlıklı |
-| Random Forest | 0,929 | 1,184 | 2,335 | 350 ağaç, max_features = 1,0 |
-| Karar Ağacı | 0,915 | 1,280 | 2,547 | sınırsız derinlik, min_samples_split = 5 |
-| Polinom + Ridge | 0,765 | 2,551 | 4,235 | derece 2, α = 0,01 |
-| Lineer Regresyon | 0,762 | 2,554 | 4,267 | — |
+| Model | CV RMSE | Test R² | Test MAE (t/ha) | Test RMSE (t/ha) | Seçilen hiperparametreler |
+|---|---|---|---|---|---|
+| **KNN** (CV ile seçilen) | **1,687** | **0,939** | **1,030** | **2,162** | k = 2, Manhattan, mesafe ağırlıklı |
+| Random Forest (uygulamanın varsayılanı) | 1,931 | 0,928 | 1,186 | 2,338 | 100 ağaç, max_depth = 30, max_features = 1,0 |
+| Karar Ağacı | 2,209 | 0,915 | 1,280 | 2,547 | sınırsız derinlik, min_samples_split = 5 |
+| Polinom + Ridge | 3,469 | 0,765 | 2,551 | 4,235 | derece 2, α = 0,01 |
+| Lineer Regresyon | 3,510 | 0,762 | 2,554 | 4,267 | — |
+| *Naif: son yılın verimi* | — | *0,945* | *0,998* | *2,052* | ML yok: her ülke-ürünün 2009 verimi |
 
 **Öne çıkan bulgular:**
-- **Rastgele ayrım skorları olduğundan iyi gösteriyor.** Rastgele ayrımla KNN'in R² değeri 0,975 çıkıyor; zamansal ayrımda bu değer 0,939.
-- **KNN iklim girişlerine neredeyse duyarsız.** Bu yüzden iklim senaryosu sayfası Random Forest (dosyası yoksa Karar Ağacı) ile çalışıyor.
+- **Basit bir naif tahmin de aynı düzeyde.** Her ülke-ürünün son verimini tekrarlamak (RMSE 2,05) ile KNN (2,16) arasındaki fark, ülke-ürün serileri üzerinden yapılan bootstrap'ta anlamlı değil (%95 güven aralığı 0'ı içeriyor). KNN'in tahmini aslında aynı serinin son iki yılının ortalaması (korelasyon 0,9998). Bilinen ülkelerde kısa vadede verimi en iyi geçmiş verim açıklıyor.
+- **Hiç görülmemiş ülkelerde tablo değişiyor.** Ülkeye göre gruplanmış CV'de Random Forest en iyi (R² 0,63), KNN naif ürün ortalamasından bile kötü (R² 0,40 ve 0,52). KNN ile Random Forest arasındaki zamansal test farkı da anlamlı değil. Bu yüzden uygulamanın Tahmin ve İklim Senaryosu sayfaları, girdilere tepki veren **Random Forest** ile açılır.
+- **Rastgele ayrım skorları olduğundan iyi gösteriyor.** Rastgele ayrımla KNN'in R² değeri 0,975; zamansal ayrımda 0,939.
 - Ayrıntılar için [rapora](reports/rapor.md) bakın.
 
 ## Kurulum
 
-Proje Python 3.15 ile geliştirildi ve test edildi; sürümler `requirements.txt` içinde sabitlendi.
+**Python 3.12 veya üstü gerekir** (sabitlenen numpy 2.5 ve scikit-learn 1.10 daha eski Python'a kurulmaz). Proje Python 3.15 ile geliştirildi ve test edildi; sürümler `requirements.txt` içinde sabitlendi.
 
 ```powershell
 python -m venv .venv
@@ -53,15 +58,15 @@ Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham v
 ## Kullanım
 
 ```powershell
-python -m src.train                # 5 modeli eğitir ve optimize eder (~5 dk); models/ ve reports/metrics.json'u yazar
+python -m src.train                # 5 modeli eğitir, optimize eder ve değerlendirir (~3 dk); models/ ve reports/metrics.json'u yazar
 python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
 streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
-pytest                             # 152 test
+pytest                             # 165 test
 ```
 
-> **Not:** `models/random_forest.joblib` dosyası yaklaşık 96 MB olduğu için repoya eklenmedi (GitHub 50 MB üstünde uyarır, 100 MB'ta reddeder; her yeniden eğitim repoyu da büyütürdü). Uygulama bu dosya olmadan da çalışır; diğer 4 model ve en iyi model (KNN) repoda var. Random Forest'ı da kullanmak için bir kez `python -m src.train` çalıştırın.
+Bütün eğitilmiş modeller repoda; temiz bir klonda uygulama ve testler eğitim yapmadan çalışır. En büyük dosya Random Forest (≈ 27 MB). Ağaç sayısı bu yüzden en fazla 100 ile sınırlandı: 350 ağaç CV hatasını yalnızca %0,4 azaltıyor ama dosyayı 96 MB'a çıkarıyordu (GitHub 50 MB'ta uyarır, 100 MB'ta reddeder).
 
-Notebook'lar (`notebooks/01_eda.ipynb`, `notebooks/02_modelleme.ipynb`) çıktılarıyla birlikte kayıtlı. Yeniden çalıştırmak için (Random Forest grafikleri için önce `python -m src.train`):
+Notebook'lar (`notebooks/01_eda.ipynb`, `notebooks/02_modelleme.ipynb`) çıktılarıyla birlikte kayıtlı. Yeniden çalıştırmak için (ham veri gerekir):
 
 ```powershell
 jupyter nbconvert --to notebook --execute --inplace notebooks/02_modelleme.ipynb
@@ -71,9 +76,9 @@ jupyter nbconvert --to notebook --execute --inplace notebooks/02_modelleme.ipynb
 
 | Sayfa | İçerik |
 |---|---|
-| Tahmin | Ülke, ürün ve koşulları girip verim tahmini; geçmiş ortalamaya göre fark, geçmiş verim grafiği, aralık dışı girişlerde uyarı |
+| Tahmin | Ülke, ürün ve koşulları girip verim tahmini (varsayılan model Random Forest); geçmiş ortalamaya göre fark, geçmiş verim grafiği, aralık dışı girişlerde uyarı |
 | İklim Senaryosu | Sıcaklık değişince (varsayılan −1 / +3 °C, en fazla −3 / +5 °C) verim eğrisi ve tek cümlelik özet; geçmiş veri dışı bölge işaretli |
-| Model Karşılaştırma | En isabetli model ve t/ha cinsinden sapmalar, ürün bazında sapma; Teknik detaylarda tüm metrikler, hiperparametreler, ayrım karşılaştırması, analiz grafikleri |
+| Model Karşılaştırma | Bilinen ülkelerde ve hiç görülmemiş ülkelerde t/ha cinsinden sapmalar, naif tahminle karşılaştırma, ürün bazında sapma; Teknik detaylarda tüm metrikler, bootstrap güven aralıkları, yıllara göre hata, hiperparametreler, ayrım karşılaştırması, analiz grafikleri (permütasyon önemi dahil) |
 | Veri Keşfi | Ülke ve dünya ortalaması karşılaştırması, ürün trendleri, iklim ve pestisit grafikleri, kısa veri sınırı notu |
 
 Uygulama içinde model eğitilmez; kayıtlı modeller ve `reports/metrics.json` okunur. Dosyalar eksik, bozuk veya eski biçimdeyse sayfa çökmez, `python -m src.train` komutunu söyleyen bir hata gösterir. Model dosyaları değişince (yeniden eğitim) önbellek kendiliğinden yenilenir.
@@ -85,7 +90,7 @@ Uygulama içinde model eğitilmez; kayıtlı modeller ve `reports/metrics.json` 
 3. **Advanced settings** bölümünde Python sürümü olarak listedeki en yeni sürümü seçin (modeller scikit-learn 1.10 ile kaydedildi; `requirements.txt` aynı sürümleri kurar).
 4. **Deploy**. Kurulum birkaç dakika sürer, ardından `….streamlit.app` adresli bir link oluşur.
 
-Bulutta Random Forest dosyası olmadığı için iklim senaryosu Karar Ağacı ile açılır; diğer her şey yereldekiyle aynıdır.
+Bütün model dosyaları repoda olduğu için bulut uygulaması yereldekiyle aynıdır.
 
 ## Yöntem özeti
 
@@ -96,7 +101,8 @@ Bulutta Random Forest dosyası olmadığı için iklim senaryosu Karar Ağacı i
   - Hedef log ölçekte eğitildi (`TransformedTargetRegressor`).
 - **İklim kümesi:** Ülkeler ortalama yağış ve sıcaklığa göre K-means (k = 4) ile kümelendi.
 - **Modeller:** Lineer, Polinom + Ridge, KNN, Karar Ağacı, Random Forest. Hepsi aynı `Pipeline` içinde, böylece veri sızıntısı olmuyor.
-- **Optimizasyon:** `GridSearchCV`; Random Forest için `RandomizedSearchCV` (30 deneme). Skor RMSE.
+- **Optimizasyon:** `GridSearchCV`; Random Forest için `RandomizedSearchCV` (30 deneme). Skor RMSE. En iyi model CV RMSE ile seçilir.
+- **Ek değerlendirme:** naif tahminler (son yılın verimi, seri ve ürün ortalaması), ülke-ürün serileri üzerinden eşleştirilmiş bootstrap güven aralıkları, yıllara göre hata, ülkeye göre gruplanmış CV (hiç görülmemiş ülkeler), permütasyon önemi.
 
 ## Klasör yapısı
 
@@ -105,7 +111,7 @@ crop-yield-ml/
 ├── app/                 # Streamlit uygulaması (Tahmin.py + pages/)
 ├── data/raw/            # Kaggle verisi (repoda yok)
 ├── data/processed/      # temizlenmiş veri (uygulama için, repoda)
-├── docs/                # tasarım dokümanı ve uygulama planı
+├── docs/                # başlangıçtaki tasarım dokümanı ve uygulama planı (tarihsel)
 ├── models/              # eğitilmiş modeller (.joblib)
 ├── notebooks/           # 01_eda, 02_modelleme
 ├── reports/             # rapor.md, metrics.json, figures/
@@ -127,4 +133,5 @@ crop-yield-ml/
 - Sıcaklık büyük ülkelerde birden çok istasyonun ortalaması; bölgesel farkları gizler.
 - Veri 2013'te bitiyor ve 2003 yılı yok. Sudan sadece 2012–2013'te var (eğitimde görülmedi).
 - Ağaç ve KNN modelleri eğitim aralığı dışına ekstrapolasyon yapamıyor.
+- Bilinen ülkelerde 1–4 yıl ileri tahminde modeller naif "son yılın verimi" tahminini anlamlı biçimde geçemiyor.
 - Model ilişkileri korelasyonel; nedensel bir iklim modeli değil.

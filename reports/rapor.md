@@ -1,8 +1,13 @@
 # Tarımsal Ürün Verimi Tahmini: Proje Raporu
 
-**Ders:** Makine Öğrenmesine Giriş (2026-27 Güz)
-**Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset)
-**Kod:** `src/` (veri, öznitelik, eğitim, değerlendirme), `notebooks/` (analiz), `app/` (Streamlit)
+- **Ders:** Makine Öğrenmesine Giriş, İstanbul Üniversitesi-Cerrahpaşa Bilgisayar Mühendisliği (2026-27 Güz)
+- **Öğretim üyesi:** Doç. Dr. M. Erdem İsenkul
+- **Hazırlayan:** [Ad Soyad] ([Öğrenci No])
+- **Tarih:** Aralık 2026
+- **Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset)
+- **Kod:** `src/` (veri, öznitelik, eğitim, değerlendirme), `notebooks/` (analiz), `app/` (Streamlit), `tests/` (pytest)
+
+**Özet:** 101 ülke ve 10 ürünün 1990–2013 verimi (FAO ve Dünya Bankası kaynaklı Kaggle verisi), ülke, ürün, yıl, yağış, pestisit ve sıcaklıktan tahmin edildi. Sızıntısız bir scikit-learn hattıyla beş model (Lineer, Polinom + Ridge, KNN, Karar Ağacı, Random Forest) yıl sınırına uyan zaman serisi çapraz doğrulamasıyla optimize edildi ve hiç görmedikleri 2010–2013 yıllarında test edildi. Çapraz doğrulamaya göre seçilen KNN testte R² 0,939, RMSE 2,16 t/ha verdi. Ancak her ülke-ürünün son verimini aynen tekrarlayan naif bir tahmin de aynı düzeyde (RMSE 2,05; fark istatistiksel olarak anlamlı değil): bilinen ülkelerde kısa vadeli verimi büyük ölçüde geçmiş verim açıklıyor. Hiç görülmemiş ülkelerde ise Random Forest en iyi model (R² 0,63), KNN naif ürün ortalamasından da kötü (0,40). Random Forest girdilere de tepki verdiği için Streamlit uygulamasının tahmin ve iklim senaryosu sayfalarında varsayılan modeldir.
 
 ---
 
@@ -44,6 +49,7 @@ Rastgele ayrım sonucu yine de karşılaştırma için raporlandı (bölüm 6): 
 2. Hiperparametreleri zaman serisine uygun çapraz doğrulamayla optimize etmek.
 3. Sonuçları yorumlamak: hangi model neden iyi, nerede yanılıyor?
 4. Modeli tahmin ve "iklim senaryosu" sunan bir web uygulamasına bağlamak.
+5. Sonuçları naif bir tahminle, güven aralıklarıyla ve hiç görülmemiş ülkelerle sınamak (Bölüm 6).
 
 ## 2. Veri seti ve keşifsel analiz
 
@@ -172,11 +178,11 @@ Beş model aynı ön işleme hattını ve aynı hedef dönüşümünü kullanır
 - **Polinom + Ridge:** `PolynomialFeatures` sadece 4 sayısal kolona uygulanır (derece 2'de 14 kolon). One-hot kolonlara uygulansaydı ülke × ürün çarpımlarından yüzlerce seyrek kolon çıkardı. Bu yüzden model ülke-ürün etkileşimini yakalayamaz; sonuçlardaki zayıflığın nedeni budur (Bölüm 6).
 - **KNN:** Mesafe tabanlı olduğu için ölçeklemeye duyarlı. Aynı model ölçeklemesiz (`scale=False`) de eğitildi: test RMSE 2,162'den 2,418'e çıktı (%12 kötü).
 - **Karar ağacı:** Ayrıca derinliği 3 ile sınırlı bir ağaç çizildi (Bölüm 6, öznitelik önemi). Amaç tahmin değil, modelin kurallarını göstermek.
-- **Random Forest:** En iyi sürüm 350 ağaçlı. Model dosyası ≈ 96 MB olduğu için repoya eklenmedi (Bölüm 8).
+- **Random Forest:** Ağaç sayısı en fazla 100 ile sınırlandı (dağıtım bütçesi, Bölüm 5). Seçilen model 100 ağaçlı; dosyası ≈ 27 MB ve repoda.
 
 **Varsayılan ve optimize sürümler:** Her model iki kez eğitildi. Varsayılan sürüm scikit-learn'ün varsayılan ayarlarını kullanır (polinom modelde derece 2 ve α = 1). Optimize sürüm Bölüm 5'teki aramanın seçtiği ayarlarla eğitilir. İkisi de raporlandı (Bölüm 5 ve 6).
 
-**Kayıtlı dosyalar:** `python -m src.train` optimize modelleri `models/<kod adı>.joblib` olarak, zamansal testte en iyi olanı ayrıca `models/best_model.joblib` olarak kaydeder. Uygulama ve değerlendirme kodu bu dosyaları okur. Testler, kayıtlı dosyaların koddaki tanımla aynı yapıda olduğunu ve diske yazıp geri okumanın tahminleri değiştirmediğini doğrular.
+**Kayıtlı dosyalar:** `python -m src.train` optimize modelleri `models/<kod adı>.joblib` olarak, CV RMSE'si en düşük olanı ayrıca `models/best_model.joblib` olarak kaydeder. Uygulama ve değerlendirme kodu bu dosyaları okur. Testler, kayıtlı dosyaların koddaki tanımla aynı yapıda olduğunu ve diske yazıp geri okumanın tahminleri değiştirmediğini doğrular.
 
 Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıldı (Bölüm 3).
 
@@ -184,11 +190,20 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 
 - **Çapraz doğrulama:** yıl sınırına uyan 5 katlı zaman serisi CV'si (`YearTimeSeriesSplit`). Eğitimdeki 19 yıl sıraya konur ve `TimeSeriesSplit` mantığıyla bölünür: her katta model geçmiş yıllarla eğitilir, sonraki 3 yılda doğrulanır. Rastgele K-fold geleceği geçmişe karıştırırdı. **Düzeltme:** İlk sürümde sklearn'ün `TimeSeriesSplit`'i doğrudan satırlara uygulanmıştı. Satır sayısına göre böldüğü için her kat sınırında bir yıl (1993, 1996, 1999, 2002, 2006) yarı eğitimde yarı doğrulamada kalıyordu. Yeni bölücüde doğrulama yılları her zaman eğitim yıllarının hepsinden sonradır (testle doğrulandı). Bu değişiklik dört modelin seçilen parametrelerini değiştirmedi; sadece karar ağacında seçim değişti (aşağıdaki tablo).
 - **Skor:** `neg_root_mean_squared_error` (sklearn skoru maksimize ettiği için RMSE'nin negatifi).
-- **Test setine bakılmaz:** Arama sadece 1990–2009 eğitim verisiyle yapılır; doğrulama katları da bu yıllardan gelir. Test yılları (2010–2013) sadece arama bittikten sonra, son değerlendirmede kullanılır.
+- **Test setine bakılmaz:** Arama sadece 1990–2009 eğitim verisiyle yapılır; doğrulama katları da bu yıllardan gelir. Test yılları (2010–2013) sadece arama bittikten sonra, son değerlendirmede kullanılır. En iyi modelin seçimi de CV skoruna göre yapılır (Bölüm 6).
 - **Arama yöntemi:**
   - Küçük ızgaralarda `GridSearchCV`: bütün kombinasyonlar denenir.
-  - Random Forest'ta ızgara 324 kombinasyon. Her biri 5 katta yüzlerce ağaç eğitmek demek, bu yüzden `RandomizedSearchCV` ile 30 rastgele kombinasyon (ızgaranın ≈ %9'u) denendi. Rastgele seçim `random_state = 42` ile sabit, sonuç tekrarlanabilir.
-  - **Süre bütçesi:** Tam eğitim (5 model, varsayılan ve optimize) ≈ 5 dakika sürdü; bunun ≈ 3 dakikası Random Forest araması. Hızlı deneme ve testler için `python -m src.train --quick` küçük ızgaralar kullanır (≈ 30 sn). `--n-iter` ile Random Forest deneme sayısı değiştirilebilir.
+  - Random Forest'ta ızgara 72 kombinasyon. Her biri 5 katta 50–100 ağaç eğitmek demek, bu yüzden `RandomizedSearchCV` ile 30 rastgele kombinasyon (ızgaranın ≈ %42'si) denendi. Rastgele seçim `random_state = 42` ile sabit, sonuç tekrarlanabilir.
+  - **Süre bütçesi:** Tam eğitim (5 model, varsayılan ve optimize, Bölüm 6'daki ek değerlendirmeler dahil) ≈ 2,5 dakika sürdü. Hızlı deneme ve testler için `python -m src.train --quick` küçük ızgaralar kullanır (≈ 30 sn). `--n-iter` ile Random Forest deneme sayısı değiştirilebilir.
+- **Dağıtım bütçesi (Random Forest ağaç sayısı):** İlk aramada ağaç sayısı 100–500 arasındaydı ve 350 ağaç seçildi. Ölçüm (aynı tohum, diğer ayarlar sabit):
+
+  | Ağaç sayısı | min_samples_leaf | Dosya | Eğitim süresi | CV RMSE | Test RMSE |
+  |---|---|---|---|---|---|
+  | 350 | 1 | 96,0 MB | 4,7 sn | 1,924 | 2,335 |
+  | 100 | 1 | 27,4 MB | 1,5 sn | 1,931 | 2,341 |
+  | 100 | 2 | 14,8 MB | — | 2,019 | 2,393 |
+
+  350 ağaç CV hatasını yalnızca %0,4 azaltıyor ama dosyayı 3,5 katına çıkarıyor. GitHub 50 MB üstündeki dosyalarda uyarır, 100 MB'ta reddeder; 96 MB'lık dosya repoya konamıyordu, bu yüzden temiz bir klonda ve bulut uygulamasında Random Forest yoktu. Bagging'de ağaç sayısı bir kapasite ayarı değildir: arttıkça variance düşer, ama kazanç hızla doyuma ulaşır. Bu yüzden ağaç sayısı {50, 100} ile sınırlandı; yaprak büyüklüğü gibi gerçek kapasite ayarları aranmaya devam etti. Seçilen model 100 ağaçlı (CV 1,931, test 2,338, ≈ 27 MB).
 - **Varsayılan ve optimize yan yana:** Her model ayrıca varsayılan ayarlarıyla, aynı CV katlarında puanlandı. Böylece aramanın CV'de ne kazandırdığı da görülüyor (`reports/metrics.json`, uygulamadaki karşılaştırma tablosu).
 
 | Model | Arama uzayı | Varsayılan (CV RMSE) | Seçilen (CV RMSE) |
@@ -197,7 +212,7 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 | Polinom + Ridge | derece {1, 2, 3} × α {0,01 … 100} (15 kombinasyon) | derece 2, α = 1 (3,490) | derece 2, α = 0,01 (3,469) |
 | KNN | k 1–30 × ağırlık {uniform, distance} × p {1, 2} (120 kombinasyon) | k = 5, uniform, p = 2 (4,527) | k = 2, distance, p = 1 (**1,687**) |
 | Karar Ağacı | max_depth {3 … 20, None} × min_samples_split × min_samples_leaf (112 kombinasyon) | sınırsız, split 2, leaf 1 (2,308) | sınırsız, split 5, leaf 1 (2,209) |
-| Random Forest | n_estimators 100–500 × max_depth × max_features × min_samples_leaf (324 kombinasyon, 30 deneme) | 100 ağaç (1,931) | 350 ağaç (1,924) |
+| Random Forest | n_estimators {50, 100} × max_depth {10, 20, 30, sınırsız} × max_features {sqrt, 0,5, 1,0} × min_samples_leaf {1, 2, 4} (72 kombinasyon, 30 deneme) | 100 ağaç, sınırsız derinlik (1,931) | 100 ağaç, max_depth 30 (1,931) |
 
 **KNN'de aramanın büyük etkisi:** Varsayılan KNN'in CV hatası (4,53) testteki hatasının (2,33) neredeyse iki katı. İlk CV katlarında eğitim sadece 4 yıl; her ülke-ürünün en fazla 4 kaydı var. k = 5 komşu isteyince beşinci komşu mecburen başka bir ülke-üründen geliyor ve tahmini bozuyor. Arama k = 2 ve mesafe ağırlığını seçerek tahmini aynı ülke-ürünün en yakın yıllarına bağlıyor.
 
@@ -219,7 +234,7 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 | Model | Varsayılan | Optimize | Değişim |
 |---|---|---|---|
 | KNN | 2,329 | 2,162 | **%7,1 daha iyi** |
-| Random Forest | 2,341 | 2,335 | %0,3 daha iyi |
+| Random Forest | 2,341 | 2,338 | %0,1 daha iyi |
 | Karar Ağacı | 2,490 | 2,547 | %2,3 daha kötü |
 | Polinom + Ridge | 4,237 | 4,235 | ≈ 0 |
 | Lineer | 4,267 | 4,267 | 0 |
@@ -230,8 +245,8 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 
 **Değerlendirme protokolü:**
 - Bütün başlık metrikleri (R², MAE, RMSE; t/ha) **zamansal test setinde** hesaplandı: modeller 1990–2009 ile eğitildi, 2010–2013 ile test edildi. Test seti eğitimde ve hiperparametre aramasında hiç kullanılmadı.
-- **En iyi model kuralı:** optimize modeller arasında test RMSE'si en düşük olan (`src/evaluate.py::select_best_model`). Seçilen model `models/best_model.joblib` olarak kaydedilir. Seçim optimize sürümler arasında yapılır, çünkü kaydedilen dosyalar onlardır; bu çalıştırmada varsayılan sürümlerin hiçbiri optimize KNN'den iyi değil.
-- Test seti model seçimi için de kullanıldığı için en iyi modelin skoru bir miktar iyimser. Bunu dengelemek için her modelin CV skoru da raporlandı (Bölüm 5).
+- **En iyi model kuralı:** optimize modeller arasında **CV RMSE'si en düşük** olan (`src/evaluate.py::select_best_model`): KNN (1,687; ikinci Random Forest, 1,931). Seçilen model `models/best_model.joblib` olarak kaydedilir. Test seti seçimde kullanılmaz; bu yüzden aşağıdaki test skorları seçimden etkilenmemiş, tarafsız ölçümlerdir. İlk sürümde seçim test RMSE'sine göre yapılıyordu; denetimde düzeltildi ve testle sabitlendi (bu veride iki kural da KNN'i seçiyor).
+- **Ek değerlendirmeler** (hepsi `python -m src.train` sırasında hesaplanıp `metrics.json`'a yazılır): naif tahminler, eşleştirilmiş blok bootstrap ile güven aralıkları, yıllara göre hata, hiç görülmemiş ülkeler için ülkeye göre gruplanmış CV ve permütasyon önemi.
 - **Eğitim süresi:** seçilen ayarlarla tüm eğitim verisine son fit süresi (arama süresi hariç). Makineye ve çalıştırmaya göre değişir; sadece büyüklük sırası anlamlı.
 - `reports/metrics.json` bu sayıların kaynağıdır. Testler, dosyadaki her metriğin kayıtlı modellerden yeniden hesaplanınca aynı çıktığını doğrular.
 
@@ -240,9 +255,9 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 | Model | R² | MAE (t/ha) | RMSE (t/ha) | Eğitim süresi (sn) |
 |---|---|---|---|---|
 | **KNN** | **0,939** | **1,030** | **2,162** | 0,1 |
-| Random Forest | 0,929 | 1,184 | 2,335 | 4,8 |
+| Random Forest | 0,928 | 1,186 | 2,338 | 1,7 |
 | Karar Ağacı | 0,915 | 1,280 | 2,547 | 0,3 |
-| Polinom + Ridge | 0,765 | 2,551 | 4,235 | 0,2 |
+| Polinom + Ridge | 0,765 | 2,551 | 4,235 | 0,1 |
 | Lineer | 0,762 | 2,554 | 4,267 | 0,2 |
 
 ![Model karşılaştırma](figures/model_comparison.png)
@@ -250,6 +265,57 @@ Ek olarak **K-means** (W8) iklim kümesi özniteliği üretmek için kullanıld�
 **Yorum:**
 - **KNN, Random Forest ve Karar Ağacı** yerel yapıyı yakalıyor: "aynı ülke-ürünün benzer koşullardaki verimi". R² değerleri 0,91–0,94.
 - **Doğrusal modeller** etkileri toplamsal varsaydığı için ülke × ürün etkileşimini yakalayamıyor (R² ≈ 0,76).
+
+**Naif karşılaştırma tahminleri** (makine öğrenmesi yok; yalnızca eğitim yıllarının verimleri kullanılır, `src/evaluate.py::naive_predictions`):
+
+| Yöntem | R² | MAE (t/ha) | RMSE (t/ha) |
+|---|---|---|---|
+| Naif: son yılın verimi (her ülke-ürünün 2009 verimi) | **0,945** | **0,998** | **2,052** |
+| KNN (karşılaştırma için) | 0,939 | 1,030 | 2,162 |
+| Naif: ülke-ürün ortalaması (1990–2009) | 0,868 | 1,726 | 3,170 |
+| Naif: ürün ortalaması | 0,534 | 3,636 | 5,967 |
+
+Geçmişi olmayan 26 test satırı (Avusturya, Bahamalar, Danimarka, Sudan) için ürün ortalamasına düşülür. **En iyi sonuç bir ML modelinden değil, "son yılın verimi" tahmininden geliyor.** Verim yıllar arasında çok süreklidir; geçmişi bilinen bir seriyi 1–4 yıl ileri tahmin ederken ülke düzeyindeki iklim ve pestisit bilgisi son verimin üzerine pek bir şey eklemiyor. KNN de aslında bunu yapıyor: tahminleri, aynı serinin son iki eğitim yılının ortalamasıyla 0,9998 korelasyonlu (geçmişi olan 2.329 satırda ikisinin RMSE'si de ≈ 1,98).
+
+**Farklar anlamlı mı? (eşleştirilmiş blok bootstrap):** Aynı ülke-ürünün dört test yılı birbirinden bağımsız olmadığı için satırlar değil, 593 ülke-ürün serisi yerine konarak 2.000 kez yeniden örneklendi (`random_state = 42`). İki yöntem her örnekte aynı satırlarla ölçüldü ve RMSE farkının %95 güven aralığı hesaplandı (`src/evaluate.py::bootstrap_rmse_diff`).
+
+| Yöntem | RMSE farkı (yöntem − KNN) | %95 güven aralığı | Sonuç |
+|---|---|---|---|
+| Lineer | +2,104 | [1,575; 2,654] | KNN anlamlı biçimde daha iyi |
+| Polinom + Ridge | +2,072 | [1,546; 2,617] | KNN anlamlı biçimde daha iyi |
+| Karar Ağacı | +0,385 | [0,130; 0,644] | KNN anlamlı biçimde daha iyi |
+| Random Forest | +0,176 | [−0,068; 0,431] | ayırt edilemez |
+| Naif: son yılın verimi | −0,110 | [−0,313; 0,058] | ayırt edilemez |
+
+KNN'in seçimi CV'ye göre doğru bir karar; ama testte KNN, Random Forest ve naif tahmin istatistiksel olarak aynı grupta.
+
+**Yıllara göre hata (RMSE, t/ha):**
+
+| Yöntem | 2010 | 2011 | 2012 | 2013 |
+|---|---|---|---|---|
+| Naif: son yılın verimi | 1,481 | 1,939 | 2,207 | 2,447 |
+| KNN | 1,552 | 2,046 | 2,344 | 2,565 |
+| Random Forest | 1,792 | 2,177 | 2,533 | 2,732 |
+| Karar Ağacı | 2,045 | 2,325 | 2,666 | 3,035 |
+| Polinom + Ridge | 4,050 | 4,046 | 4,360 | 4,462 |
+| Lineer | 4,060 | 4,095 | 4,396 | 4,495 |
+
+Bütün yöntemlerin hatası ufuk uzadıkça büyüyor ve sıralama her yıl aynı; sonuç tek bir yıla bağlı değil. CV RMSE'nin test RMSE'sinden düşük olmasının bir nedeni de bu: CV'de doğrulama yılları eğitimin hemen ardından gelir, test yılları ise eğitimin bittiği yıldan 1–4 yıl uzaktadır.
+
+**Hiç görülmemiş ülkeler (ülkeye göre gruplanmış CV):** Zamansal testte her ülke-ürünün geçmişi eğitimde var. Modelin bir ülkenin hiçbir kaydını görmeden genelleyip genelleyemediğini ölçmek için bütün yıllar kullanıldı ve ülkeler 5 gruba ayrıldı (`GroupKFold`, `src/evaluate.py::unseen_country_error`); her katta bir grup ülke eğitimden tamamen çıkarılıp tahmin edildi. Hiperparametreler aynı. Geçmiş olmadığı için "son yılın verimi" burada tanımsız; çıta ürün ortalaması.
+
+| Model | R² | MAE (t/ha) | RMSE (t/ha) |
+|---|---|---|---|
+| **Random Forest** | **0,627** | **2,891** | **4,834** |
+| Polinom + Ridge | 0,594 | 2,968 | 5,039 |
+| Lineer | 0,564 | 3,083 | 5,227 |
+| Karar Ağacı | 0,537 | 3,311 | 5,385 |
+| Naif: ürün ortalaması | 0,522 | 3,434 | 5,469 |
+| KNN | 0,400 | 3,525 | 6,130 |
+
+- **Sıralama tersine dönüyor.** Random Forest en iyi; KNN en kötü ve naif ürün ortalamasından bile kötü. Seri geçmişi olmayınca KNN'in "aynı ülke-ürünün son yılları" yolu kapanıyor; komşular sayısal kolonları benzeyen başka ülkelerden geliyor. Basit doğrusal modeller burada KNN'in ve karar ağacının önünde.
+- **Hatalar büyük:** en iyi model bile ürün ortalamasından yalnızca ≈ %12 daha düşük RMSE veriyor, ve hata bilinen ülkelerdekinin iki katından fazla. Ülkeler arası farkların çoğu bu veride olmayan bilgilerden (sulama, tohum, makineleşme) geliyor olmalı.
+- **Uygulamaya yansıması:** KNN ile Random Forest arasındaki zamansal test farkı anlamlı olmadığı, Random Forest girdilere tepki verdiği ve yeni ülkelerde en iyi genellediği için uygulamanın varsayılan modeli Random Forest'tır.
 
 | | |
 |---|---|
@@ -270,16 +336,16 @@ Her model optimize ayarlarıyla iki ayrımda yeniden eğitildi: rastgele %80/20 
 | Model | R² (rastgele) | R² (zamansal) | MAE (rastgele) | MAE (zamansal) | RMSE (rastgele) | RMSE (zamansal) |
 |---|---|---|---|---|---|---|
 | KNN | 0,975 | 0,939 | 0,613 | 1,030 | 1,268 | 2,162 |
-| Random Forest | 0,968 | 0,929 | 0,697 | 1,184 | 1,429 | 2,335 |
+| Random Forest | 0,968 | 0,928 | 0,704 | 1,186 | 1,450 | 2,338 |
 | Karar Ağacı | 0,951 | 0,915 | 0,850 | 1,280 | 1,787 | 2,547 |
 | Polinom + Ridge | 0,812 | 0,765 | 2,091 | 2,551 | 3,494 | 4,235 |
 | Lineer | 0,812 | 0,762 | 2,086 | 2,554 | 3,489 | 4,267 |
 
-Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte olabiliyor. Bu yüzden hata olduğundan düşük görünüyor: KNN ve Random Forest'ta ≈ %40, karar ağacında %30, lineer modelde %18. Bu projede bütün sonuçlar dürüst olan zamansal ayrımla raporlandı.
+Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte olabiliyor. Bu yüzden hata olduğundan düşük görünüyor: KNN'de %41, Random Forest'ta %38, karar ağacında %30, lineer modelde %18. Bu projede bütün sonuçlar dürüst olan zamansal ayrımla raporlandı.
 
 **Ablation çalışmaları** (aynı zamansal ayrım, aynı optimize ayarlar ve aynı tohum; sadece bir bileşen değişiyor):
 - **Ölçekleme:** KNN ölçeklemesiz çalıştırılınca RMSE 2,162'den 2,418'e çıkıyor (%12 kötüleşme).
-- **İklim kümesi:** Kümeli ve kümesiz modeller neredeyse aynı (KNN 2,162 ve 2,155; Random Forest 2,335 ve 2,350). Model `Area` kolonu ile ülkeyi zaten tanıdığı için küme bilgisi gereksiz kalıyor. Küme, eğitimde görülmemiş bir ülke için anlamlı olurdu; bu yüzden zararsız bir yedek bilgi olarak modelde tutuldu.
+- **İklim kümesi:** Kümeli ve kümesiz modeller neredeyse aynı (KNN 2,162 ve 2,155; Random Forest 2,338 ve 2,353). Model `Area` kolonu ile ülkeyi zaten tanıdığı için küme bilgisi gereksiz kalıyor. Küme, eğitimde görülmemiş bir ülkede işe yarayabilirdi; bu hipotez ülkeye göre gruplanmış CV ile test edildi ve **doğrulanmadı**: Random Forest'ta kümeli ve kümesiz RMSE 4,834 ve 4,831, KNN'de küme sonucu kötüleştiriyor (6,130 ve 6,010; `notebooks/02_modelleme.ipynb`, Bölüm 9.4). Nedeni: küme, ülkenin ortalama yağış ve sıcaklığının kaba bir özeti ve modeller bu iki sayıyı zaten doğrudan görüyor. Küme, Random Forest'a zararı olmadığı ve K-means'in (W8) bir uygulaması olduğu için modelde tutuldu; katkısının olmadığı açıkça raporlandı.
 
 **Yorumlanabilirlik:**
 
@@ -295,17 +361,25 @@ Rastgele ayrımda bir ülke-ürünün komşu yılları hem eğitimde hem testte 
   - Not: Impurity tabanlı önem çok değerli (sürekli) özniteliklere yatkındır; sayılar sıralama için okunmalı, kesin katkı olarak değil.
 - **Derinlik 3'lük ağaç** aynı hikâyeyi kurallarla anlatıyor: "Patates mi?", "Tatlı patates mi?", "Kasava mı?", ardından pestisit, yağış ve sıcaklık eşikleri.
 
+![Permütasyon önemi](figures/permutation_importance.png)
+
+- **Permütasyon önemi** (test seti, `src/evaluate.py::permutation_table`): bir ham kolon test setinde karıştırılınca RMSE'nin ne kadar arttığı (10 tekrar). Impurity öneminden farkı: her modele (KNN dahil) uygulanır, test verisinden ve ham kolon bazında hesaplanır.
+  - **KNN'de tahmini neredeyse yalnızca ürün (8,27) ve ülke (3,78) belirliyor.** Sıcaklığın önemi sıfır (−0,05), yağış ve pestisit küçük (0,33 ve 0,41).
+  - **Random Forest koşullara da tepki veriyor:** ürün 8,41, sıcaklık 2,79, yağış 2,54, pestisit 2,25, ülke 2,03.
+  - **Dikkat:** yağış ülke başına sabit, sıcaklık ve pestisit de ülke düzeyinde. Ağaçlardaki "iklim önemi"nin bir kısmı aslında "hangi ülke" bilgisi; permütasyon önemi nedensel etkiyi değil, modelin hangi girdiye dayandığını gösterir.
+  - **Yılın önemi ağaçlarda sıfır:** test yıllarının hepsi eğitimden sonra olduğu için bütün yıl eşiklerinin aynı tarafına düşüyor (ekstrapolasyon sınırının bir başka görünümü).
+
 **Türkiye sonuçları (test, 24 satır):**
 
 | Model | R² | RMSE (t/ha) |
 |---|---|---|
 | KNN | 0,974 | 1,56 |
 | Karar Ağacı | 0,961 | 1,92 |
-| Random Forest | 0,953 | 2,12 |
+| Random Forest | 0,953 | 2,11 |
 | Lineer | 0,850 | 3,77 |
 
-- **Türkiye/Buğday 2013:** gerçek 2,85 t/ha; tahminler KNN 2,46, RF 2,26.
-- **Türkiye/Mısır 2013:** gerçek 8,95 t/ha (bir önceki yıla göre +%21 sıçrama); tahminler KNN 7,19, RF 6,06.
+- **Türkiye/Buğday 2013:** gerçek 2,85 t/ha; tahminler KNN 2,46, RF 2,30.
+- **Türkiye/Mısır 2013:** gerçek 8,95 t/ha (bir önceki yıla göre +%21 sıçrama); tahminler KNN 7,19, RF 6,17.
 - İki örnekte de trend hatası açıkça görülüyor.
 
 **Ekstrapolasyon (eğitim aralığı dışı):**
@@ -327,7 +401,7 @@ Türkiye/Buğday'ın 2013 satırı alındı; her seferinde tek bir giriş (sıca
 - **Ağaç modelleri:** aralık dışında **sabit** kalıyor; 2009'dan sonraki her yıl için aynı tahmin. Bu, Bölüm 6'daki "verim artışının gerisinde kalma" hatasının sebebi.
 - **KNN:** neredeyse tamamen **düz** (mesafe ağırlığı yüzünden 2,47'den 2,46'ya iniyor). En yakın 2 komşu her zaman Türkiye/Buğday'ın kendi geçmiş kayıtları; sıcaklık değişince bu kayıtların hepsine aynı mesafe eklendiği için komşular değişmiyor.
 
-Yani KNN'in test başarısı büyük ölçüde "bu ülke-ürünün son yıllardaki verimi" bilgisinden geliyor; iklim girişlerini neredeyse yok sayıyor. Bu bulgu uygulamaya yansıtıldı: iklim senaryosu sayfası varsayılan olarak iklime duyarlı Random Forest modelini (dosyası yoksa Karar Ağacı'nı) kullanıyor.
+Yani KNN'in test başarısı büyük ölçüde "bu ülke-ürünün son yıllardaki verimi" bilgisinden geliyor; iklim girişlerini neredeyse yok sayıyor. Bu bulgu uygulamaya yansıtıldı: Tahmin ve iklim senaryosu sayfaları varsayılan olarak girdilere tepki veren Random Forest modelini (dosyası yoksa Karar Ağacı'nı) kullanıyor.
 
 ## 7. Web uygulaması
 
@@ -338,13 +412,13 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 - Dosya eksikse sayfa çökmez, ne yapılması gerektiğini açıklayan bir hata mesajı gösterir. Bozuk `metrics.json`, eksik anahtar ve okunamayan (ör. farklı sklearn sürümüyle kaydedilmiş) model dosyası da aynı mesajı verir. En iyi model dışındaki bozuk bir model dosyası atlanır.
 - **Önbellek:** Veri `st.cache_data` ile (her sayfaya kopya verilir, sayfa tabloyu değiştirse de önbellek bozulmaz), modeller `st.cache_resource` ile (tek kopya, sayfalar sadece okur) tutulur. Önbellek anahtarında model dosyalarının boyutu ve değişme zamanı var: model yeniden eğitilince uygulama eski modeli göstermez. (İlk sürümde anahtar yoktu; eksik dosyayla açılan bir oturumdaki "model yok" sonucu, dosyalar gelse bile önbellekte kalıyordu. Test eklenerek düzeltildi.)
 - **Girdi güvenliği:** Ürün listesi seçilen ülkenin verisiyle sınırlı; tahmin 0'da kırpılır; eğitimde görülmemiş ülke one-hot kodlamada sıfır vektöre düşer (`handle_unknown="ignore"`), uygulama çökmez.
-- **Arayüz tasarımı:** Uygulama teknik bilgisi olmayan bir kullanıcı için tasarlandı. Her sayfa önce sade bir sonuç gösterir: beyaz kartlar, büyük tahmin değeri, geçmiş ortalamaya göre yeşil (artış) veya kil rengi (düşüş) etiket ve tek cümlelik Türkçe özet. Kehribar renk yalnızca uyarılarda kullanılır. Model seçimi "Gelişmiş: Model seçimi" bölümünde, varsayılanı en iyi modeldir. Hiperparametreler, varsayılan/optimize karşılaştırması, CV ve ayrım tabloları ve analiz grafikleri her sayfanın en altındaki kapalı **Teknik detaylar** bölümündedir. Ürün adları Türkçe gösterilir (veri değişmez); bir test, ana görünümde ham parametre adı, dosya yolu veya RMSE gibi terimler olmadığını denetler.
+- **Arayüz tasarımı:** Uygulama teknik bilgisi olmayan bir kullanıcı için tasarlandı. Her sayfa önce sade bir sonuç gösterir: beyaz kartlar, büyük tahmin değeri, geçmiş ortalamaya göre yeşil (artış) veya kil rengi (düşüş) etiket ve tek cümlelik Türkçe özet. Kehribar renk yalnızca uyarılarda kullanılır. Model seçimi "Gelişmiş: Model seçimi" bölümünde; varsayılanı girdilere tepki veren Random Forest'tır (gerekçe Bölüm 6). Hiperparametreler, varsayılan/optimize karşılaştırması, CV ve ayrım tabloları ve analiz grafikleri her sayfanın en altındaki kapalı **Teknik detaylar** bölümündedir. Ürün adları Türkçe gösterilir (veri değişmez); bir test, ana görünümde ham parametre adı, dosya yolu veya RMSE gibi terimler olmadığını denetler.
 
 | Sayfa | İçerik |
 |---|---|
-| **Tahmin** | Ülke ve ürün seçilince form verideki son yılın değerleriyle dolar. Sonuç kartında tahmini verim, geçmiş ortalamaya göre yüzde fark ve son gerçek değer; grafikte geçmiş verim, ortalama çizgisi ve tahmin noktası görünür. Geçmiş verinin dışındaki girişlerde uyarı çıkar; 2013 sonrası yıllarda modelin yıl etkisini nasıl ele aldığı açıklanır. |
-| **İklim Senaryosu** | Sıcaklık varsayılan olarak −1 ile +3 °C arasında (en fazla −3 / +5 °C) değiştirilir. Üstte tek cümlelik özet (ör. "sıcaklık +3 °C değişirse tahmini verim %15 artıyor"), bugünkü, senaryo ve en yüksek tahmin kutuları; grafikte bugünkü sıcaklık kesikli çizgiyle, geçmiş veride görülmemiş sıcaklıklar soluk kehribar alanla işaretlenir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı); KNN seçilirse eğrinin neden düz olduğu açıklanır. |
-| **Model Karşılaştırma** | Önce özet: en isabetli model ve diğerlerinin t/ha cinsinden ortalama sapması (çubuk grafik ve sade tablo), ürün bazında sapma. Teknik detaylarda: tüm metrikler (R², MAE, RMSE, CV RMSE, süre), varsayılan/optimize grafiği, okunur hiperparametreler, rastgele ve zamansal ayrım ve analiz grafikleri (tahmin-gerçek, hatalar, öznitelik önemi, doğrulama eğrileri, derinlik 3'lük ağaç, aralık dışı davranış). |
+| **Tahmin** | Ülke ve ürün seçilince form verideki son yılın değerleriyle dolar. Sonuç kartında tahmini verim, geçmiş ortalamaya göre yüzde fark ve son gerçek değer; grafikte geçmiş verim, ortalama çizgisi ve tahmin noktası görünür. Geçmiş verinin dışındaki girişlerde uyarı çıkar; 2013 sonrası yıllarda modelin yıl etkisini nasıl ele aldığı açıklanır. Varsayılan model Random Forest; bir test, sıcaklık değişince ekrandaki tahminin modelin yeni girdiyle tahminine eşit olduğunu doğrular. |
+| **İklim Senaryosu** | Sıcaklık varsayılan olarak −1 ile +3 °C arasında (en fazla −3 / +5 °C) değiştirilir. Üstte tek cümlelik özet (ör. Türkiye / Buğday için "sıcaklık +3 °C değişirse tahmini verim %18 artıyor"), bugünkü, senaryo ve en yüksek tahmin kutuları; grafikte bugünkü sıcaklık kesikli çizgiyle, geçmiş veride görülmemiş sıcaklıklar soluk kehribar alanla işaretlenir. Varsayılan model Random Forest (dosyası yoksa Karar Ağacı); KNN seçilirse eğrinin neden düz olduğu açıklanır. |
+| **Model Karşılaştırma** | Önce özet: bilinen ülkelerde ve hiç görülmemiş ülkelerde (iki sekme) her yöntemin t/ha cinsinden ortalama sapması, naif tahmin çubuğuyla birlikte; sade tablo ve ürün bazında sapma. Teknik detaylarda: değerlendirme yöntemi, tüm metrikler (R², MAE, RMSE, CV RMSE, süre), naif tahminler, bootstrap güven aralıkları, yıllara göre hata, yeni ülke sonuçları, varsayılan/optimize grafiği, okunur hiperparametreler, rastgele ve zamansal ayrım ve analiz grafikleri (tahmin-gerçek, hatalar, permütasyon önemi, öznitelik önemi, doğrulama eğrileri, derinlik 3'lük ağaç, aralık dışı davranış). |
 | **Veri Keşfi** | Ülke ve ürün seçimi; son yıl verimi, dünya ortalaması ve fark kutuları; seçilen ürün için ülke ile dünya ortalaması, ülkedeki tüm ürünler, sıcaklık ve pestisit grafikleri. Veri sınırları kısa bir dipnotta (veri 2013'te biter, pestisit ülke toplamı, yağış uzun dönem ortalaması); ayrıntılı liste ve Türkçe kolon adlı ham veri Teknik detaylarda. |
 
 | | |
@@ -355,7 +429,7 @@ Uygulama Streamlit ile yazıldı. Çalıştırmak için: `streamlit run app/Tahm
 Ekran görüntüleri varsayılan açılışı (Türkiye / Buğday) gösterir. Tahmin sayfasında örneğin 40 °C girilirse, sıcaklık geçmiş verinin (1,9–30,3 °C) dışında kaldığı için uygulama uyarı verir.
 
 **Yazılım kalitesi:**
-- 152 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları, 4 sayfanın smoke testi, eksik dosya / aralık dışı giriş senaryoları ve ana görünümde teknik terim olmaması.
+- 165 otomatik test (`pytest`): veri temizliği, öznitelikler, modeller, değerlendirme, uygulama yardımcı fonksiyonları, 4 sayfanın smoke testi, eksik dosya / aralık dışı giriş senaryoları ve ana görünümde teknik terim olmaması. Denetimde eklenenler: en iyi modelin test değil CV skoruyla seçilmesi, naif tahminlerin test hedeflerine bakmaması, bootstrap aralığının aynı modelde 0 ve kötü modelde pozitif çıkması, ülke katlarının ortak ülke içermemesi, kullanılmayan bir girdinin permütasyon öneminin tam 0 olması, Random Forest'ın 100 ağaç bütçesi ve bütün model dosyalarının 50 MB altında kalması, Tahmin sayfasında ekrandaki değerin modelin yeni girdiyle tahminine eşit olması, eski biçimli metrics.json ve eksik Random Forest dosyasıyla sayfaların çökmeden Karar Ağacı'na düşmesi, bütün kaynak dosyaların derlenmesi.
 - Kod, test önce yazılarak (TDD) geliştirildi.
 
 ## 8. Kısıtlar, sonuç ve gelecek çalışmalar
@@ -365,11 +439,12 @@ Ekran görüntüleri varsayılan açılışı (Türkiye / Buğday) gösterir. Ta
 - **Pestisit ülke toplamı.** Ürüne özel değil ve ülkenin büyüklüğüyle karışık.
 - **Sıcaklık birleştirme etkisi.** Büyük ülkelerde birden çok istasyonun sıcaklığı ortalandı (aynı kayıtta fark ortanca 4,5 °C). Ülke ortalaması, ürünün gerçekten yetiştiği bölgenin iklimini temsil etmeyebilir.
 - **Veri 2013'te bitiyor; 2003 yılı eksik.** 2013 sonrası her tahmin ekstrapolasyondur.
-- **Eğitimde görülmeyen ülke:** Sudan sadece test yıllarında var; bu ülkedeki hata, modelin yeni bir ülkeye genelleme gücünü gösterir.
+- **Eğitimde görülmeyen ülkeler:** Sudan sadece test yıllarında var. Yeni ülkelere genelleme ülkeye göre gruplanmış CV ile ayrıca ölçüldü (Bölüm 6): en iyi modelde bile hata, bilinen ülkelerdekinin iki katından fazla.
+- **Naif tahmin çıtası:** Bilinen ülkelerde 1–4 yıl ileri tahminde modeller, her ülke-ürünün son verimini tekrarlayan naif tahmini anlamlı biçimde geçemiyor (Bölüm 6).
 - **Kaynak ve lisans:** Veri FAO ve Dünya Bankası kaynaklı Kaggle derlemesidir (World Bank Dataset Terms of Use). Ham veri repoya konmadı.
 - **Ekstrapolasyon sınırı:** Ağaç ve KNN modelleri eğitim aralığı dışında tahmin üretemiyor (sabit veya düz). Artan verim trendini geleceğe taşıyamıyor; tahmin ufku uzadıkça eksik tahmin büyüyor.
 - **Korelasyon, nedensellik değil:** İklim senaryosu bir iklim modeli değil, veride öğrenilmiş ilişkilerin bir yansıması.
-- **Model boyutu:** Random Forest model dosyası (≈ 96 MB) GitHub sınırlarına çok yakın olduğu için (50 MB'ta uyarı, 100 MB'ta ret) repoya eklenmedi; `python -m src.train` ile yeniden üretilir. Uygulama bu dosya olmadan da çalışır.
+- **Model boyutu:** Random Forest 100 ağaçla sınırlandı (≈ 27 MB, repoda). 350 ağaç CV'de %0,4 daha iyiydi ama dosya 96 MB oluyordu ve GitHub'a konamıyordu (Bölüm 5).
 
 **Verinin güncelliği:** Veri 2013'te bitiyor, yani bugün için eski. Bu durum projenin sonuçlarını geçersiz kılmaz, ama neyi iddia edebileceğini sınırlar:
 - **Geçerli olan:** Raporlanan başarı (R² 0,939, RMSE 2,16 t/ha), modelin *eğitimde görmediği yılları* ne kadar iyi tahmin ettiğinin ölçüsüdür. Zamansal ayrım bu durumu verinin kendi içinde taklit eder (1990–2009 → 2010–2013). Projenin asıl katkısı olan yöntem (sızıntısız ön işleme, yıl bazlı çapraz doğrulama, karşılaştırma) verinin yaşından bağımsızdır.
@@ -378,13 +453,14 @@ Ekran görüntüleri varsayılan açılışı (Türkiye / Buğday) gösterir. Ta
 - **Güncel veriyle kullanım:** Hat, aynı şemadaki daha yeni bir veriyle değişiklik yapmadan yeniden eğitilebilir (`python -m src.train`); `TEST_START_YEAR` değiştirilerek test dönemi kaydırılır.
 
 **Sonuç:**
-- Zamansal testte en iyi model **optimize KNN** oldu (R² 0,939, RMSE 2,16 t/ha). En iyi model test RMSE'sine göre seçildi; çapraz doğrulama sıralaması da aynı sonucu veriyor (KNN CV RMSE 1,69, en düşük). Seçim test setine bakılarak yapıldığı için test skoru hafif iyimser olabilir; CV'nin aynı modeli seçmesi bu riski azaltır.
-- Random Forest çok yakın (R² 0,929) ve iklim girişlerine tepki verdiği için senaryo analizinde daha kullanışlı.
-- Doğrusal modeller, ülke × ürün etkileşimini yakalayamadığı için belirgin şekilde geride.
-- Rastgele ayrımın skorları iyimser gösterdiği (KNN ve RF'de hata ≈ %40 daha düşük) ve KNN'in iklim girdilerine duyarsız olduğu, projenin en öğretici iki bulgusu.
+- En iyi model çapraz doğrulamayla seçildi: **optimize KNN** (CV RMSE 1,69; test R² 0,939, RMSE 2,16 t/ha). Test seti seçimde kullanılmadığı için bu skor tarafsız bir ölçümdür.
+- Ancak **naif "son yılın verimi" tahmini de aynı düzeyde** (RMSE 2,05; fark anlamlı değil) ve KNN'in tahmini aynı serinin son iki yılının ortalamasıyla neredeyse aynı (korelasyon 0,9998). Bilinen ülkelerde kısa vadeli verimi büyük ölçüde geçmiş verim açıklıyor.
+- KNN ile Random Forest arasındaki test farkı da anlamlı değil (RMSE farkı 0,18; %95 güven aralığı [−0,07; 0,43]). **Hiç görülmemiş ülkelerde Random Forest en iyi** (R² 0,63), KNN naif ürün ortalamasından da kötü (0,40). Random Forest ayrıca girdilere tepki verdiği için uygulamanın varsayılan modeli.
+- Doğrusal modeller, ülke × ürün etkileşimini yakalayamadığı için bilinen ülkelerde belirgin şekilde geride (R² ≈ 0,76), yeni ülkelerde ise KNN'in ve karar ağacının önünde.
+- Projenin en öğretici bulguları: rastgele ayrımın skorları iyimser göstermesi (hata %38–41 daha düşük görünüyor), basit bir naif tahminin gücü ve "en iyi test skoru" ile "en kullanışlı model"in aynı şey olmaması.
 
 **Gelecek çalışmalar:**
 1. Yıllık yağış ve ürüne özel gübre/pestisit verisi eklemek.
-2. Önceki yılın verimini (lag) öznitelik olarak kullanmak.
+2. Önceki yılların verimini (lag) öznitelik olarak eklemek ve modelin naif tahmini geçip geçmediğini aynı bootstrap testiyle ölçmek. Naif tahminin gücü göz önüne alınınca en umut verici adım bu.
 3. Trendi doğrusal bir modelle, kalan farkları (artıkları) ağaçlarla öğrenen hibrit bir model denemek.
-4. Eğitimde görülmemiş ülkeler için ayrı bir test ("leave-country-out") yaparak iklim kümesi özniteliğinin katkısını ölçmek.
+4. Yeni ülkelerdeki büyük hatayı azaltmak için sulama, gübre ve makineleşme gibi ülke düzeyinde tarımsal gelişmişlik göstergeleri eklemek.

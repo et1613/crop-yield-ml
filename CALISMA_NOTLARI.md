@@ -106,10 +106,11 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 ## 13. Hiperparametre optimizasyonu
 - **Parametre ve hiperparametre farkı:** Parametre modelin eğitimde öğrendiği değerdir (lineer regresyon katsayıları). Hiperparametre eğitimden önce bizim seçtiğimiz değerdir (k, `max_depth`, α).
 - **Grid Search:** Izgaradaki tüm kombinasyonları dener. Kesin sonuç verir ama yavaştır (KNN: 30×2×2 = 120 kombinasyon × 5 kat).
-- **Randomized Search:** Izgaradan rastgele n kombinasyon dener. Büyük ızgaralarda çok daha hızlıdır (Random Forest'ta 324 kombinasyonun 30'u, ≈ %9). En iyi kombinasyonu kaçırabilir, ama önemli parametrelerin iyi bölgesini genelde az denemeyle bulur. `random_state=42` ile tekrarlanabilir.
-- **Ne zaman hangisi:** Izgara küçükse (KNN 120, ağaç 112) Grid; büyük ve her deneme pahalıysa (Random Forest) Randomized. Projede tam eğitim ≈ 5 dk, bunun ≈ 3 dk'sı Random Forest araması.
+- **Randomized Search:** Izgaradan rastgele n kombinasyon dener. Büyük ızgaralarda çok daha hızlıdır (Random Forest'ta 72 kombinasyonun 30'u, ≈ %42). En iyi kombinasyonu kaçırabilir, ama önemli parametrelerin iyi bölgesini genelde az denemeyle bulur. `random_state=42` ile tekrarlanabilir.
+- **Ne zaman hangisi:** Izgara küçükse (KNN 120, ağaç 112) Grid; büyük ve her deneme pahalıysa (Random Forest) Randomized. Projede tam eğitim (ek değerlendirmeler dahil) ≈ 2,5 dk.
+- **Ağaç sayısı neden en fazla 100?** Bagging'de ağaç sayısı kapasite değil variance ayarıdır; kazanç hızla doyar. 350 ağaç CV'yi yalnızca %0,4 iyileştiriyordu (1,924 / 1,931) ama dosya 96 MB oluyordu (GitHub 50 MB'ta uyarır, 100 MB'ta reddeder). 100 ağaçla dosya ≈ 27 MB ve repoda; temiz klonda ve bulutta Random Forest çalışıyor.
 - **Neden zaman serisi CV:** Rastgele K-fold gelecek yılları eğitime koyar, model "geleceği görüp" geçmişi tahmin eder; skor iyimser olur. Zaman serisi CV her katta sadece geçmişle eğitir. Projede bölme yıl bazında (`YearTimeSeriesSplit`, `TimeSeriesSplit`'in alt sınıfı), böylece bir yıl hiçbir zaman iki tarafa bölünmez.
-- **Test setine dokunulmaz:** Arama sadece 1990–2009 ile yapılır. Test (2010–2013) en son, bir kez kullanılır.
+- **Test setine dokunulmaz:** Arama ve en iyi modelin seçimi sadece 1990–2009 içindeki CV skoruyla yapılır. Test (2010–2013) en son, bütün modeller için bir kez kullanılır. (İlk sürümde en iyi model test RMSE'sine göre seçiliyordu; bu, test setini seçimde kullanmak demek, skoru iyimser yapar. Denetimde CV RMSE'ye çevrildi.)
 - **Varsayılan ve optimize CV:** KNN varsayılan (k=5) CV RMSE 4,53, optimize (k=2, distance, Manhattan) 1,69. İlk katlarda her ülke-ürünün en fazla 4 kaydı olduğu için k=5'in beşinci komşusu başka ülke-üründen geliyor.
 **Sınav:** *"Grid Search ile Random Search'ü karşılaştırınız."* · *"Zaman serisi verisinde neden rastgele K-fold kullanılmaz?"*
 
@@ -123,11 +124,15 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 **Sınav:** *"RMSE neden her zaman MAE'den büyük veya eşittir?"* → Kare alma büyük hataları büyütür.
 
 **Projede değerlendirme nasıl yapıldı (savunma için):**
-- **Ana ölçüm:** zamansal test (1990–2009 eğitim → 2010–2013 test, 2.355 satır). En iyi model = optimize modeller arasında en düşük test RMSE'si → KNN (RMSE 2,16, R² 0,939). `best_model.joblib` bu model.
-- **Rastgele ayrım (%80/20, `random_state=42`) neden ayrıca var:** Ezber riskini ölçmek için. Rastgele ayrımda KNN RMSE 1,27; zamansalda 2,16. Aynı ülke-ürünün komşu yılı iki tarafta da olunca model "yanındaki yılı kopyalıyor", skor ≈ %40 iyimser çıkıyor.
+- **Ana ölçüm:** zamansal test (1990–2009 eğitim → 2010–2013 test, 2.355 satır). En iyi model = optimize modeller arasında en düşük **CV** RMSE'si → KNN (CV 1,69; test RMSE 2,16, R² 0,939). `best_model.joblib` bu model.
+- **Naif karşılaştırma:** "son yılın verimi" (her ülke-ürünün 2009 verimi) test RMSE 2,05, R² 0,945: KNN'den biraz iyi ama fark anlamlı değil. KNN tahmini, aynı serinin son iki yılının ortalamasıyla 0,9998 korelasyonlu.
+- **Bootstrap güven aralığı:** 593 ülke-ürün serisi yerine konarak 2.000 kez yeniden örnekleme. KNN − RF farkı 0,18 [−0,07; 0,43] → ayırt edilemez; ağaç, lineer, polinom KNN'den anlamlı biçimde kötü.
+- **Hiç görülmemiş ülkeler (GroupKFold, ülkeye göre 5 kat):** Random Forest en iyi (R² 0,63, RMSE 4,83); KNN en kötü (0,40), ürün ortalamasından (0,52) bile kötü. Bu yüzden uygulamanın varsayılanı Random Forest.
+- **Rastgele ayrım (%80/20, `random_state=42`) neden ayrıca var:** Ezber riskini ölçmek için. Rastgele ayrımda KNN RMSE 1,27; zamansalda 2,16. Aynı ülke-ürünün komşu yılı iki tarafta da olunca model "yanındaki yılı kopyalıyor", hata %38–41 düşük görünüyor.
 - **Ürün bazında hata:** RMSE en büyük plantain (3,96), en küçük soya (0,41). Mutlak hata yüksek verimli ürünlerde büyük, göreli hata (RMSE / ortalama) benzer (≈ %15).
-- **Ablation:** Aynı ayrım ve tohumla tek bir parça değiştirilir. İklim kümesi çıkarılınca KNN 2,162 → 2,155 (fark yok); ölçekleme çıkarılınca 2,162 → 2,418 (%12 kötü).
+- **Ablation:** Aynı ayrım ve tohumla tek bir parça değiştirilir. İklim kümesi çıkarılınca KNN 2,162 → 2,155 (fark yok); ölçekleme çıkarılınca 2,162 → 2,418 (%12 kötü). Küme yeni ülkelerde de katkı yapmıyor (RF 4,834 / 4,831).
 - **Öznitelik önemi (Random Forest):** Ürün ≈ %65, pestisit ≈ %10, ülke ≈ %10, sıcaklık ≈ %7, yağış ≈ %6, yıl ≈ %2, iklim kümesi < %1. One-hot kolonlar toplanarak okunmalı.
+- **Permütasyon önemi (test, RMSE artışı):** KNN'de ürün 8,27, ülke 3,78, sıcaklık ≈ 0. RF'de ürün 8,41, sıcaklık 2,79, yağış 2,54, pestisit 2,25, ülke 2,03. Impurity önemi eğitim verisinden ve sürekli değişkenlere yatkın; permütasyon önemi modelden bağımsız ve test verisinden.
 - **Aralık dışı (extrapolation):** Ağaç ve orman eğitim aralığının dışında tek bir sabit değer verir (2009 sonrası her yıl aynı tahmin). Lineer model trendi uzatır, polinom hızla sapar.
 **Sınav:** *"Rastgele ayrımda R² neden daha yüksek çıktı?"* · *"Modeliniz 2030 yılı için ne tahmin eder, neden güvenilmez?"*
 **Sınıflandırma hatırlatma** (sınavda çıkabilir): Doğruluk = (TP+TN)/Toplam, Precision = TP/(TP+FP), Recall = TP/(TP+FN), F1 = 2PR/(P+R), karışıklık matrisi (confusion matrix).
@@ -169,12 +174,13 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 |---|---|
 | Veri | 28.242 ham satır → 13.130 temiz satır, 101 ülke, 10 ürün, 1990–2013 |
 | Ayrım | Eğitim ≤ 2009 (10.775), test 2010–2013 (2.355) |
-| En iyi model | KNN (k = 2, Manhattan, mesafe ağırlıklı): R² 0,939, MAE 1,03, RMSE 2,16 t/ha |
-| İkinci | Random Forest (350 ağaç): R² 0,929, RMSE 2,34 |
+| En iyi model (CV ile seçildi) | KNN (k = 2, Manhattan, mesafe ağırlıklı): CV RMSE 1,69; test R² 0,939, MAE 1,03, RMSE 2,16 t/ha |
+| Naif "son yılın verimi" | Test R² 0,945, RMSE 2,05: KNN'den farkı anlamlı değil |
+| Random Forest (100 ağaç, uygulamanın varsayılanı) | Test R² 0,928, RMSE 2,34; yeni ülkelerde en iyi (R² 0,63) |
 | Doğrusal modeller | R² ≈ 0,76, RMSE ≈ 4,2 |
 | Rastgele ve zamansal ayrım | KNN R² 0,975 ve 0,939: rastgele ayrım iyimser |
 | Ölçeklemesiz KNN | RMSE 2,16 → 2,42 (%12 kötü) |
-| İklim kümesi (k = 4) | Katkı yok, çünkü `Area` kolonu aynı bilgiyi taşıyor |
+| İklim kümesi (k = 4) | Katkı yok (bilinen ülkelerde `Area`, yeni ülkelerde ham yağış/sıcaklık aynı bilgiyi taşıyor) |
 | En önemli öznitelik | Ürün tipi (patates ≈ %32), sonra pestisit (≈ %10) |
 
 **Sınavda sorulabilecek "neden" soruları:**
@@ -183,6 +189,15 @@ Bu notlar, projede kullanılan her yöntemi **ne / neden / sınavda nasıl sorul
 - **"Ağaç neden aralık dışında sabit tahmin verir?"** Yaprak değeri, o bölgedeki eğitim örneklerinin ortalamasıdır. 40 °C, en uçtaki bölgeye (> 30 °C) düşer ve tahmin değişmez.
 - **"Veri 2013'te bitiyor, bu proje ne işe yarar?"** Amaç bugünün verimini söylemek değil, doğru yöntemi kurmaktı. Zamansal ayrımla (1990–2009 → 2010–2013) "geleceği tahmin etmeyi" verinin içinde taklit ettim, bu yüzden raporladığım skor görülmemiş yıllardaki başarıdır. Tahmin ufku uzadıkça hatanın büyüdüğünü de ölçtüm (2010'da +0,03, 2013'te +0,47 t/ha eksik tahmin); bugünkü verimleri muhtemelen düşük tahmin eder. Güncel veri gelirse aynı hat yeniden eğitilir.
 - **"CV RMSE (1,69) neden test RMSE'sinden (2,16) düşük?"** Doğrulama katları eğitim yıllarına daha yakın. Test yılları 1–4 yıl uzakta ve verim trendi arttıkça modeller eksik tahmin yapıyor.
+
+### Savunmada zor sorular (hazır cevaplar)
+- **"En iyi modeli neden test setiyle seçmedin?"** Test setiyle seçmek, test skorunu seçimin bir parçası yapar; raporlanan skor iyimser olur (seçim yanlılığı). Seçimi eğitim yılları içindeki CV skoruyla yaptım; test her model için bir kez, en sonda kullanıldı. Bu veride iki kural da KNN'i seçiyor.
+- **"Naif tahmin modelinden iyi; o zaman makine öğrenmesinin faydası ne?"** Bilinen bir ülke-ürünü 1–4 yıl ileri tahmin ederken en güçlü bilgi son verim; bu veri setindeki iklim ve pestisit ülke düzeyinde ve kaba. Modellerin faydası iki yerde: (1) girdilere tepki verip "sıcaklık artarsa ne olur?" sorusuna cevap vermek, (2) geçmişi olmayan ülkelere genellemek (RF R² 0,63, naif ürün ortalaması 0,52). Bunu ölçüp açıkça yazmak, sonucu süslemekten daha doğru.
+- **"Uygulamada neden en iyi model KNN değil de Random Forest?"** KNN ile RF arasındaki test farkı bootstrap'ta anlamlı değil. KNN girdilere tepki vermiyor (sıcaklığın permütasyon önemi ≈ 0) ve yeni ülkelerde en kötü model. RF hem girdilere tepki veriyor hem yeni ülkelerde en iyi.
+- **"Bootstrap'ı neden satırlar yerine serilerle yaptın?"** Aynı ülke-ürünün dört test yılı birbirine çok benziyor (bağımlı). Satırları bağımsız sayıp örneklemek güven aralığını yapay olarak daraltır. Seriyi bir blok olarak örnekledim; iki model aynı örnekte ölçüldüğü için (eşleştirilmiş) fark daha hassas ölçülüyor.
+- **"GroupKFold neden?"** Normal K-fold'da aynı ülkenin yılları hem eğitimde hem doğrulamada olur; model ülkeyi tanır. GroupKFold bir ülkenin bütün satırlarını aynı kata koyar, böylece doğrulama ülkeleri eğitimde hiç görülmez.
+- **"Permütasyon önemi ile impurity önemi farkı?"** Impurity önemi ağacın eğitimdeki bölmelerinden hesaplanır, sadece ağaçlarda var ve çok değerli (sürekli) değişkenleri kayırır. Permütasyon önemi bir kolonu karıştırıp hatadaki artışı ölçer; her modele uygulanır ve test verisiyle hesaplanabilir. Bağımlı kolonlarda (yağış ↔ ülke) dikkatli okunmalı.
+- **"İklim kümesi hiç işe yaramadıysa neden modelde?"** İki ayrı testle (zamansal ve yeni ülkeler) katkısının olmadığını gösterdim ve raporladım. Random Forest'a zararı yok; K-means'i (W8) bir öznitelik mühendisliği denemesi olarak gösteriyor. Negatif sonuç da bir sonuçtur.
 
 
 ## 19. Projede geçen ek kavramlar (ne / neden / nasıl sorulur)

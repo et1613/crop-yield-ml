@@ -10,8 +10,8 @@ import streamlit as st
 
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
 from app.style import ACCENT, NEUTRAL, SLATE, card, pill, setup_page, sidebar_scope, tech_label, tr_axis
-from app.utils import (MODEL_LABELS, default_inputs, extrapolation_details, extrapolation_flags, format_tr, item_label,
-                       predict_yield)
+from app.utils import (MODEL_LABELS, default_inputs, extrapolation_details, extrapolation_flags, format_tr,
+                       interactive_model_name, item_label, predict_yield)
 
 setup_page("Ürün Verimi Tahmini", "Ürün verimi tahmini",
            "Ülkeyi, ürünü ve koşulları seçin; hektar başına beklenen verimi geçmiş verilerle karşılaştırarak görün.")
@@ -43,13 +43,16 @@ with left:
                 help="Ülkede bir yılda kullanılan toplam pestisit; ürüne özel değildir."),
         }
 
-    best = report["best_model"]
+    default_model = interactive_model_name(models)
     with st.expander("Gelişmiş: Model seçimi"):
-        model_name, model = model_selector(models, report, "tahmin")
-        st.caption(f"Varsayılan model ({MODEL_LABELS[best]}), geçmiş yılları en isabetli tahmin eden modeldir.")
+        model_name, model = model_selector(models, report, "tahmin", default=default_model)
+        why = ("sıcaklık, yağış ve pestisit değişikliklerine tepki verir ve hiç görülmemiş ülkelerde en iyi sonucu "
+               "veren modeldir." if default_model == "random_forest"
+               else "sıcaklık, yağış ve pestisit değişikliklerine tepki veren modeldir.")
+        st.caption(f"Varsayılan {MODEL_LABELS[default_model]}: {why}")
         if model_name == "knn":
-            st.caption("Bu model benzer geçmiş yıllara bakar; sıcaklık, yağış ve pestisit değişiklikleri sonucu "
-                       "çok az etkiler. Koşulların etkisini görmek için Random Forest'ı deneyin.")
+            st.caption("KNN aynı ülke ve ürünün son yıllarını tekrarlar: geçmiş yıllarda biraz daha isabetlidir, "
+                       "ama koşulları değiştirmek sonucu neredeyse hiç etkilemez.")
 
 sidebar_scope(df, MODEL_LABELS[model_name])
 
@@ -125,6 +128,11 @@ with st.expander("Teknik detaylar"):
         m = tuned[model_name]
         st.markdown(f"Seçilen model **{MODEL_LABELS[model_name]}**. {y0}–{y1} test yıllarında tahminler gerçek "
                     f"verimden ortalama **{format_tr(m['mae'], 2)} t/ha** saptı (R² {format_tr(m['r2'], 3)}).")
+    naive = {b["baseline"]: b for b in report.get("baselines", [])}
+    if "persistence" in naive:
+        st.markdown(f"Karşılaştırma için: her ülke-ürünün son verimini aynen tekrarlamak (naif tahmin) ortalama "
+                    f"{format_tr(naive['persistence']['mae'], 2)} t/ha sapıyor. Bilinen ülkelerde kısa vadede bu "
+                    "basit tahmini geçmek zordur; modelin katkısı koşullara tepki vermesi ve yeni ülkelere genellemesidir.")
     st.markdown(f"Modeller {int(report['train_ranges']['Year'][0])}–{y0 - 1} verisiyle eğitildi ve hiç görmedikleri "
                 f"{y0}–{y1} yıllarında sınandı. Ayrıntılar Model karşılaştırma sayfasında.")
     tech_label("Yıl etkisi")

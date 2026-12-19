@@ -20,7 +20,7 @@ REQUIRED_COLS = CAT_COLS + ["Year", RAW_TARGET] + NUM_COLS[1:]
 TEST_START_YEAR = 2010  # zamansal ayrım: eğitim <= 2009, test >= 2010
 RANDOM_STATE = 42
 
-N_CLUSTERS = 4
+N_CLUSTERS = 4  # K-means iklim kümesi sayısı; eğitim verisinde dirsek + silüet ile seçildi (notebook 01)
 
 # Arayüzde ve grafiklerde gösterilen Türkçe adlar (kod adları İngilizce kalır)
 MODEL_LABELS = {
@@ -35,4 +35,10 @@ COLUMN_LABELS = {
     "average_rain_fall_mm_per_year": "Yıllık yağış (mm)",
     "pesticides_tonnes": "Pestisit (ton)",
     "avg_temp": "Ortalama sıcaklık (°C)",
-}  # K-means iklim kümesi sayısı; EDA'da dirsek + silüet ile güncellenir
+}
+# Makine öğrenmesi kullanmayan karşılaştırma tahminleri (src/evaluate.py::naive_predictions)
+NAIVE_LABELS = {
+    "persistence": "Naif: son yılın verimi",
+    "series_mean": "Naif: ülke-ürün ortalaması",
+    "item_mean": "Naif: ürün ortalaması",
+}

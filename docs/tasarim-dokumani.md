@@ -1,5 +1,7 @@
 # Tarımsal Ürün Verimi Tahmini — Tasarım Dokümanı
 
+> **Tarihsel belge:** Bu doküman projenin başlangıç planıdır ve sonradan değişen kararları içerir. Güncel yöntem ve sonuçlar için [reports/rapor.md](../reports/rapor.md) geçerlidir. Başlıca farklar: en iyi model test RMSE'si yerine çapraz doğrulama (CV) RMSE'siyle seçilir; Random Forest en fazla 100 ağaçla sınırlıdır ve repodadır; değerlendirmeye naif tahminler, bootstrap güven aralıkları, ülke bazlı CV ve permütasyon önemi eklendi; uygulamanın varsayılan modeli Random Forest'tır.
+
 **Tarih:** 17 Aralık 2026
 **Ders:** Introduction to Machine Learning (İÜC Bilgisayar Mühendisliği, 2026-2027 Güz)
 **Teslim:** 25 Aralık 2026, 14:00 (GitHub repo linki e-posta ile)

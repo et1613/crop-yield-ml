@@ -55,12 +55,12 @@ def country_item_selectors(df, key: str, item_label_text: str = "Ürün"):
 
 
 def model_selector(models: dict, report: dict, key: str, default: str | None = None):
-    """Tahmin modeli seçimi; varsayılan en iyi model (veya verilen default)."""
+    """Tahmin modeli seçimi; varsayılan verilen default (yoksa CV ile seçilen en iyi model), "önerilen" diye işaretli."""
     names = list(models)
-    best = report["best_model"]
+    chosen = default or report["best_model"]
     name = st.selectbox(
-        "Tahmin modeli", names, index=names.index(default or best), key=f"{key}_model",
-        format_func=lambda n: MODEL_LABELS[n] + (" · en isabetli" if n == best else ""),
+        "Tahmin modeli", names, index=names.index(chosen), key=f"{key}_model",
+        format_func=lambda n: MODEL_LABELS[n] + (" · önerilen" if n == chosen else ""),
     )
     return name, models[name]
 

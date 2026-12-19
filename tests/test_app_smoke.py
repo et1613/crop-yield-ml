@@ -16,8 +16,18 @@ READY = (RAW_CSV.exists() or CLEAN_CSV.exists()) and (REPORTS_DIR / "metrics.jso
 def test_page_runs_without_exception(page):
     at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
     assert not at.exception, at.exception
+    # AppTest derleme hatasını exception olarak göstermez, sayfa sadece boş kalır: başlığın çizildiğini de denetle
+    assert len(at.title) == 1, "sayfa çizilmedi (sözdizimi hatası olabilir)"
     if not READY:
         assert len(at.error) >= 1  # eksik veri/model için kullanıcıya mesaj
+
+
+def test_all_sources_compile():
+    """Uygulama ve kaynak kodundaki her dosya derlenir (AppTest boş sayfayı hata saymadığı için ayrı güvence)."""
+    files = sorted([*(ROOT / "app").rglob("*.py"), *(ROOT / "src").glob("*.py")])
+    assert len(files) >= 10
+    for path in files:
+        compile(path.read_bytes(), str(path), "exec")
 
 
 # --- Eksik dosya ve uç değer senaryoları -------------------------------------------------------
@@ -68,12 +78,43 @@ def test_prediction_page_warns_for_out_of_range_inputs():
 
 
 @needs_artifacts
-def test_prediction_page_defaults_to_best_model():
-    import json
-
-    best = json.loads((REPORTS_DIR / "metrics.json").read_text(encoding="utf-8"))["best_model"]
+def test_prediction_page_defaults_to_input_sensitive_model():
+    """Tahmin sayfası girdilere tepki veren modelle açılır (KNN sıcaklık/yağış/pestisit kutularına tepki vermez)."""
+    expected = "random_forest" if (MODELS_DIR / "random_forest.joblib").exists() else "tree"
     at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
-    assert at.selectbox(key="tahmin_model").value == best
+    assert at.selectbox(key="tahmin_model").value == expected
+
+
+@needs_artifacts
+def test_prediction_follows_temperature_input():
+    """Koşul kutuları süs değil: sıcaklık değişince ekrandaki tahmin, modelin yeni girdiyle tahminine eşit olur."""
+    import joblib
+
+    from app.utils import format_tr, predict_yield
+
+    at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
+
+    def shown():
+        return next(m.value for m in at.markdown if 'class="hero-value"' in m.value)  # CSS bloğu değil, sonuç kartı
+
+    before = shown()
+    temp = next(n for n in at.number_input if n.label.startswith("Sıcaklık"))
+    new_temp = round(float(temp.value) - 5.0, 1)
+    temp.set_value(new_temp).run()
+    assert not at.exception, at.exception
+    inputs = {"Area": at.selectbox(key="tahmin_country").value, "Item": at.selectbox(key="tahmin_item").value,
+              "avg_temp": new_temp}
+    for n in at.number_input:
+        if n.label.startswith("Yıl"):
+            inputs["Year"] = int(n.value)
+        elif n.label.startswith("Yağış"):
+            inputs["average_rain_fall_mm_per_year"] = float(n.value)
+        elif n.label.startswith("Pestisit"):
+            inputs["pesticides_tonnes"] = float(n.value)
+    model = joblib.load(MODELS_DIR / f"{at.selectbox(key='tahmin_model').value}.joblib")
+    expected = format_tr(predict_yield(model, inputs), 2)
+    assert f'class="hero-value">{expected}<span>' in shown()
+    assert shown() != before  # varsayılan Random Forest'ta −5 °C Türkiye/Buğday tahminini değiştirir
 
 
 @needs_artifacts
@@ -122,3 +163,30 @@ def test_main_view_has_no_developer_jargon(page):
     for word in ("n_neighbors", "regressor__", "log1p", "OneHotEncoder", "metrics.json", ".joblib", "RMSE"):
         assert word not in main_text, (page, word)
     assert len([e for e in at.expander if e.label == "Teknik detaylar"]) == 1
+
+
+@needs_artifacts
+@pytest.mark.parametrize("page", MODEL_PAGES)
+def test_pages_tolerate_legacy_metrics_and_missing_forest(page, tmp_path, monkeypatch):
+    """Denetim öncesi biçimdeki metrics.json (naif tahmin, bootstrap, yıllık hata, yeni ülke ve permütasyon bölümleri
+    yok) ve eksik Random Forest dosyası sayfaları çökertmez; etkileşimli sayfalar Karar Ağacı'na düşer."""
+    import json
+    import shutil
+
+    report = json.loads((REPORTS_DIR / "metrics.json").read_text(encoding="utf-8"))
+    for key in ["selection_metric", "baselines", "bootstrap", "per_year", "unseen_country", "permutation_importance"]:
+        report.pop(key)
+    (tmp_path / "metrics.json").write_text(json.dumps(report), encoding="utf-8")
+    for path in MODELS_DIR.glob("*.joblib"):
+        if path.stem != "random_forest":
+            shutil.copy(path, tmp_path / path.name)
+    monkeypatch.setattr(common, "MODELS_DIR", tmp_path)
+    monkeypatch.setattr(common, "REPORTS_DIR", tmp_path)
+    st.cache_resource.clear()
+    at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
+    st.cache_resource.clear()
+    assert not at.exception, at.exception
+    assert not at.error, [e.value for e in at.error]
+    if page != "app/pages/3_Model_Karşılaştırma.py":
+        key = "tahmin_model" if page == "app/Tahmin.py" else "senaryo_model"
+        assert at.selectbox(key=key).value == "tree"

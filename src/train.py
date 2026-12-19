@@ -37,7 +37,10 @@ PARAM_GRIDS = {
         M + "min_samples_leaf": [1, 2, 5, 10],
     },
     "random_forest": {
-        M + "n_estimators": list(range(100, 501, 50)),
+        # Ağaç sayısı kapasite değil varyans/süre ayarı: 350 ağaç CV RMSE'yi 100 ağaca göre yalnızca %0,4
+        # iyileştirdi (1,931 → 1,924) ama model dosyasını 27 MB'tan 96 MB'a çıkardı (GitHub 50 MB'ta uyarır).
+        # Dağıtım bütçesi: en fazla 100 ağaç; böylece Random Forest da repoda ve bulutta bulunur.
+        M + "n_estimators": [50, 100],
         M + "max_depth": [10, 20, 30, None],
         M + "max_features": ["sqrt", 0.5, 1.0],
         M + "min_samples_leaf": [1, 2, 4],
@@ -138,8 +141,9 @@ def build_search(name: str, n_iter: int = 30, quick: bool = False,
                  n_clusters: int = N_CLUSTERS) -> GridSearchCV | RandomizedSearchCV:
     """Arama nesnesini kurar (henüz fit etmez).
 
-    Küçük ızgaralar GridSearchCV ile tamamen taranır. Random Forest ızgarası 324 kombinasyon olduğu
-    için RandomizedSearchCV ile 30 rastgele kombinasyon denenir (süre bütçesi: tam eğitim ≈ 5 dk).
+    Küçük ızgaralar GridSearchCV ile tamamen taranır. Random Forest ızgarası 72 kombinasyon olduğu ve her
+    deneme 5 katta yüzlerce ağaç eğitmek demek olduğu için RandomizedSearchCV ile 30 rastgele kombinasyon
+    denenir (ızgaranın ≈ %42'si).
     --quick modda tüm modeller küçük ızgaralarla GridSearchCV kullanır (testler ve hızlı deneme).
     """
     grid = (QUICK_GRIDS if quick else PARAM_GRIDS)[name]
@@ -200,7 +204,7 @@ def main(argv: list[str] | None = None) -> dict:
     for name, res in results.items():
         joblib.dump(res["tuned"], MODELS_DIR / f"{name}.joblib", compress=3)
 
-    # En iyi model: zamansal test setinde en düşük RMSE (tasarım dokümanı 6.4)
+    # En iyi model: optimize modeller arasında en düşük CV RMSE (test seti seçimde kullanılmaz)
     report = write_report(results, train, test, df=df, path=REPORTS_DIR / "metrics.json")
     best = report["best_model"]
     joblib.dump(results[best]["tuned"], MODELS_DIR / "best_model.joblib", compress=3)

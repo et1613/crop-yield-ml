@@ -98,7 +98,8 @@ def test_write_report_has_default_and_tuned_cv(trained, tmp_path):
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
-REQUIRED_KEYS = ["best_model", "test_years", "models", "split_comparison", "per_item", "train_ranges"]
+REQUIRED_KEYS = ["best_model", "selection_metric", "test_years", "models", "baselines", "bootstrap", "per_year",
+                 "split_comparison", "unseen_country", "per_item", "permutation_importance", "train_ranges"]
 
 
 def test_regression_metrics_perfect_and_constant_predictions():
@@ -110,13 +111,14 @@ def test_regression_metrics_perfect_and_constant_predictions():
     assert m["rmse"] == pytest.approx(math.sqrt(1.25))
 
 
-def test_select_best_model_uses_lowest_tuned_rmse():
+def test_select_best_model_uses_validation_not_test_scores():
     from src.evaluate import select_best_model
 
     table = pd.DataFrame({"model": ["knn", "tree", "tree", "linear"],
-                          "variant": ["tuned", "tuned", "default", "default"],
-                          "rmse": [2.0, 2.5, 1.0, 0.5]})
-    # Kaydedilen dosyalar optimize sürümler olduğu için seçim sadece optimize satırlar arasında
+                          "variant": ["tuned", "tuned", "default", "tuned"],
+                          "rmse": [2.0, 1.5, 1.0, 0.5],        # test RMSE: linear en iyi görünüyor
+                          "cv_rmse": [1.7, 2.2, 0.1, 3.5]})   # doğrulama: knn en iyi
+    # Test seti seçimde kullanılmaz; seçim optimize satırlar arasında CV RMSE'ye göre yapılır
     assert select_best_model(table) == "knn"
 
 
@@ -125,7 +127,8 @@ def test_write_report_exact_schema_and_best_model(trained, tmp_path):
     report = write_report(results, train, test, df=df, path=tmp_path / "m.json", n_clusters=2)
     assert list(report) == REQUIRED_KEYS
     tuned = [r for r in report["models"] if r["variant"] == "tuned"]
-    assert report["best_model"] == min(tuned, key=lambda r: r["rmse"])["model"]
+    assert report["best_model"] == min(tuned, key=lambda r: r["cv_rmse"])["model"]
+    assert report["selection_metric"] == "cv_rmse"
     assert {r["model"] for r in report["models"]} == set(MODEL_NAMES)
     assert {r["variant"] for r in report["models"]} == {"default", "tuned"}
     assert {"model", "split", "r2", "mae", "rmse"} <= set(report["split_comparison"][0])
@@ -202,3 +205,88 @@ def test_plots_write_png_with_turkish_labels(trained, tmp_path):
     assert plot_model_comparison(table, tmp_path / "cmp.png").exists()
     assert plot_validation_curve("knn", "n_neighbors", [1, 2], train[FEATURES], train[TARGET],
                                  tmp_path / "val.png", n_clusters=2).exists()
+
+
+# --- Dürüst değerlendirme: naif karşılaştırma, belirsizlik, ufuk, yeni ülkeler, permütasyon önemi ---------------
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from src.evaluate import (bootstrap_rmse_diff, country_folds, naive_predictions, permutation_table,  # noqa: E402
+                          per_year_error, unseen_country_error)
+
+
+def _panel(rows):
+    return pd.DataFrame(rows, columns=["Area", "Item", "Year", TARGET])
+
+
+def test_naive_predictions_use_only_training_history():
+    train = _panel([("A", "W", 2007, 1.0), ("A", "W", 2008, 2.0), ("A", "W", 2009, 3.0), ("B", "W", 2009, 10.0)])
+    test = _panel([("A", "W", 2010, 3.5), ("A", "W", 2011, 4.0), ("B", "W", 2010, 9.0), ("C", "W", 2010, 5.0)])
+    preds = naive_predictions(train, test)
+    assert list(preds["persistence"]) == [3.0, 3.0, 10.0, 4.0]   # C'nin geçmişi yok → ürün ortalaması (4,0)
+    assert list(preds["series_mean"]) == [2.0, 2.0, 10.0, 4.0]
+    assert list(preds["item_mean"]) == [4.0] * 4
+    # Testteki gerçek değerler tahmine sızmaz: test hedefleri değişse de tahmin aynı kalır
+    changed = test.assign(**{TARGET: [99.0] * 4})
+    pd.testing.assert_frame_equal(naive_predictions(train, changed), preds)
+
+
+def test_naive_predictions_unknown_item_falls_back_to_global_mean():
+    train = _panel([("A", "W", 2009, 2.0), ("A", "M", 2009, 4.0)])
+    test = _panel([("A", "Rice", 2010, 1.0)])
+    assert naive_predictions(train, test).iloc[0].tolist() == [3.0, 3.0, 3.0]
+
+
+def test_per_year_error_splits_by_year():
+    test = pd.DataFrame({"Year": [2010, 2010, 2011], TARGET: [1.0, 3.0, 5.0]})
+    out = per_year_error({"m": np.array([1.0, 1.0, 5.0])}, test).set_index("year")
+    assert out.loc[2010, "mae"] == 1.0 and out.loc[2010, "n"] == 2
+    assert out.loc[2011, "rmse"] == 0.0
+
+
+def test_bootstrap_rmse_diff_zero_for_identical_and_positive_for_worse_model():
+    rng = np.random.default_rng(0)
+    y = rng.normal(5, 1, 400)
+    groups = np.repeat(np.arange(100), 4)
+    good = y + rng.normal(0, 0.1, 400)
+    same = bootstrap_rmse_diff(y, good, good, groups, n_boot=300)
+    assert same["rmse_diff"] == 0 and same["ci_low"] == 0 and same["ci_high"] == 0
+    worse = bootstrap_rmse_diff(y, y + rng.normal(0, 1.0, 400), good, groups, n_boot=300)
+    assert worse["rmse_diff"] > 0 and worse["ci_low"] > 0      # aralık 0'ı içermiyor: fark anlamlı
+    assert bootstrap_rmse_diff(y, good, y, groups, n_boot=300) == bootstrap_rmse_diff(y, good, y, groups, n_boot=300)
+
+
+def test_country_folds_never_share_countries(trained):
+    df = trained[0]
+    folds = list(country_folds(df, n_splits=5))
+    assert len(folds) == df["Area"].nunique()  # toy veride 3 ülke: kat sayısı ülke sayısıyla sınırlanır
+    for tr, te in folds:
+        assert not set(df.iloc[tr]["Area"]) & set(df.iloc[te]["Area"])
+
+
+def test_unseen_country_error_rows_and_baseline(trained):
+    df, _, _, results = trained
+    out = unseen_country_error(df, results, n_clusters=2)
+    assert set(out["model"]) == set(MODEL_NAMES) | {"item_mean"}
+    assert np.isfinite(out[["r2", "mae", "rmse"]].to_numpy()).all()
+
+
+from sklearn.base import BaseEstimator, RegressorMixin  # noqa: E402
+
+
+class _ItemOnly(RegressorMixin, BaseEstimator):
+    """Sadece ürüne bakan sahte model: sıcaklığın permütasyon önemi tam 0 olmalı."""
+
+    def fit(self, X, y):
+        return self
+
+    def predict(self, X):
+        return np.where(X["Item"] == "Wheat", 3.0, 5.0)
+
+
+def test_permutation_table_zero_for_ignored_feature(trained):
+    test = trained[2]
+    out = permutation_table({"fake": _ItemOnly()}, test, n_repeats=3).set_index("feature")
+    assert set(out.index) == set(FEATURES)
+    assert out.loc["avg_temp", "mean"] == 0
+    assert out.loc["Item", "mean"] > 0
