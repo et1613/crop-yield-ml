@@ -1,0 +1,188 @@
+"""Model değerlendirme: metrikler, karşılaştırma tabloları, grafikler ve metrics.json."""
+import json
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")  # ekran olmadan PNG üretmek için
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from sklearn.base import clone
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import TimeSeriesSplit, validation_curve
+from sklearn.tree import plot_tree
+
+from src.config import N_CLUSTERS, NUM_COLS, REPORTS_DIR, TARGET
+from src.data import random_split, temporal_split
+from src.train import FEATURES, MODEL_NAMES, POLY, M, make_pipeline
+
+
+def regression_metrics(y_true, y_pred) -> dict:
+    """R², MAE ve RMSE (t/ha cinsinden)."""
+    return {
+        "r2": float(r2_score(y_true, y_pred)),
+        "mae": float(mean_absolute_error(y_true, y_pred)),
+        "rmse": float(np.sqrt(mean_squared_error(y_true, y_pred))),
+    }
+
+
+def compare_models(results: dict, X_test, y_test) -> pd.DataFrame:
+    """Her modelin varsayılan ve optimize sürümünü test setinde karşılaştırır (RMSE'ye göre sıralı)."""
+    rows = []
+    for name, res in results.items():
+        for variant, seconds_key in [("default", "default_fit_seconds"), ("tuned", "fit_seconds")]:
+            metrics = regression_metrics(y_test, res[variant].predict(X_test))
+            rows.append({"model": name, "variant": variant, **metrics, "fit_seconds": res.get(seconds_key, np.nan)})
+    table = pd.DataFrame(rows, columns=["model", "variant", "r2", "mae", "rmse", "fit_seconds"])
+    return table.sort_values("rmse").reset_index(drop=True)
+
+
+def _tuned_params(estimator) -> dict:
+    """Optimize edilmiş modelin ayarlanabilir parametreleri (model + polinom derecesi)."""
+    return {k: v for k, v in estimator.get_params().items() if k.startswith(M) or k == POLY}
+
+
+def split_comparison(df: pd.DataFrame, results: dict, n_clusters: int = N_CLUSTERS) -> pd.DataFrame:
+    """Optimize parametrelerle her model hem rastgele hem zamansal ayrımda değerlendirilir.
+
+    Rastgele ayrımda aynı ülke-ürünün komşu yılları iki tarafta da olduğu için skorlar şişer (ezber).
+    """
+    rows = []
+    for split_name, (train, test) in {"random": random_split(df), "temporal": temporal_split(df)}.items():
+        for name in MODEL_NAMES:
+            model = make_pipeline(name, n_clusters=n_clusters).set_params(**_tuned_params(results[name]["tuned"]))
+            model.fit(train[FEATURES], train[TARGET])
+            m = regression_metrics(test[TARGET], model.predict(test[FEATURES]))
+            rows.append({"model": name, "split": split_name, "r2": m["r2"], "rmse": m["rmse"]})
+    return pd.DataFrame(rows)
+
+
+def per_item_error(model, test_df: pd.DataFrame) -> pd.DataFrame:
+    """Ürün bazında MAE ve RMSE: model hangi üründe zorlanıyor?"""
+    pred = model.predict(test_df[FEATURES])
+    rows = []
+    for item, idx in test_df.groupby("Item").groups.items():
+        m = regression_metrics(test_df.loc[idx, TARGET], pred[test_df.index.get_indexer(idx)])
+        rows.append({"Item": item, "mae": m["mae"], "rmse": m["rmse"], "n": len(idx)})
+    return pd.DataFrame(rows, columns=["Item", "mae", "rmse", "n"]).sort_values("rmse", ascending=False)
+
+
+def cluster_ablation(name: str, results: dict, train: pd.DataFrame, test: pd.DataFrame,
+                     n_clusters: int = N_CLUSTERS) -> pd.DataFrame:
+    """İklim kümesi özniteliğinin katkısı: aynı model, kümeli ve kümesiz."""
+    rows = []
+    for use_cluster in [True, False]:
+        model = make_pipeline(name, use_cluster=use_cluster, n_clusters=n_clusters)
+        model.set_params(**_tuned_params(results[name]["tuned"]))
+        model.fit(train[FEATURES], train[TARGET])
+        rows.append({"use_cluster": use_cluster, **regression_metrics(test[TARGET], model.predict(test[FEATURES]))})
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------- grafikler
+def _save(fig, path: Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
+    return path
+
+
+def plot_model_comparison(table: pd.DataFrame, path: Path) -> Path:
+    pivot = table.pivot(index="model", columns="variant", values="rmse").sort_values("tuned")
+    fig, ax = plt.subplots(figsize=(7, 4))
+    pivot.plot.barh(ax=ax)
+    ax.set_xlabel("Test RMSE (t/ha) — düşük daha iyi")
+    ax.set_title("Model karşılaştırması (varsayılan vs. optimize)")
+    return _save(fig, path)
+
+
+def plot_pred_vs_actual(y_true, y_pred, path: Path, title: str = "Tahmin vs. gerçek") -> Path:
+    fig, ax = plt.subplots(figsize=(5, 5))
+    ax.scatter(y_true, y_pred, s=6, alpha=0.4)
+    lim = [0, max(np.max(y_true), np.max(y_pred))]
+    ax.plot(lim, lim, "r--", lw=1, label="mükemmel tahmin")
+    ax.set_xlabel("Gerçek verim (t/ha)")
+    ax.set_ylabel("Tahmin (t/ha)")
+    ax.set_title(title)
+    ax.legend()
+    return _save(fig, path)
+
+
+def plot_residuals(y_true, y_pred, path: Path) -> Path:
+    residuals = np.asarray(y_true) - np.asarray(y_pred)
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.scatter(y_pred, residuals, s=6, alpha=0.4)
+    ax.axhline(0, color="r", lw=1)
+    ax.set_xlabel("Tahmin (t/ha)")
+    ax.set_ylabel("Hata = gerçek − tahmin")
+    ax.set_title("Hata (residual) grafiği")
+    return _save(fig, path)
+
+
+def plot_feature_importance(model, path: Path, top: int = 15) -> Path:
+    """Ağaç tabanlı modeller için öznitelik önemleri."""
+    pipe = model.regressor_
+    names = pipe.named_steps["prep"].named_steps["columns"].get_feature_names_out()
+    imp = pd.Series(pipe.named_steps["model"].feature_importances_, index=names).nlargest(top)[::-1]
+    fig, ax = plt.subplots(figsize=(7, 5))
+    imp.plot.barh(ax=ax)
+    ax.set_title(f"En önemli {top} öznitelik")
+    return _save(fig, path)
+
+
+def plot_validation_curve(name: str, param: str, values, X, y, path: Path, n_clusters: int = N_CLUSTERS) -> Path:
+    """Bir hiperparametreye göre eğitim ve doğrulama hatası: overfitting/underfitting görselleştirmesi."""
+    train_scores, val_scores = validation_curve(
+        make_pipeline(name, n_clusters=n_clusters), X, y, param_name=M + param, param_range=values,
+        cv=TimeSeriesSplit(n_splits=5), scoring="neg_root_mean_squared_error", n_jobs=-1,
+    )
+    labels = [str(v) for v in values]
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.plot(labels, -train_scores.mean(axis=1), "o-", label="eğitim")
+    ax.plot(labels, -val_scores.mean(axis=1), "o-", label="doğrulama")
+    ax.set_xlabel(param)
+    ax.set_ylabel("RMSE (t/ha)")
+    ax.set_title(f"Doğrulama eğrisi: {name} / {param}")
+    ax.legend()
+    return _save(fig, path)
+
+
+def plot_shallow_tree(train: pd.DataFrame, path: Path, n_clusters: int = N_CLUSTERS) -> Path:
+    """Yorumlanabilirlik için max_depth=3 karar ağacı görselleştirmesi."""
+    model = make_pipeline("tree", n_clusters=n_clusters).set_params(**{M + "max_depth": 3})
+    model.fit(train[FEATURES], train[TARGET])
+    pipe = model.regressor_
+    names = pipe.named_steps["prep"].named_steps["columns"].get_feature_names_out()
+    fig, ax = plt.subplots(figsize=(18, 8))
+    plot_tree(pipe.named_steps["model"], feature_names=list(names), filled=True, rounded=True, ax=ax, fontsize=8)
+    ax.set_title("Karar ağacı (derinlik 3) — değerler log(1+verim) cinsinden")
+    return _save(fig, path)
+
+
+# ---------------------------------------------------------------- rapor
+def write_report(results: dict, train: pd.DataFrame, test: pd.DataFrame, df: pd.DataFrame | None = None,
+                 path: Path = REPORTS_DIR / "metrics.json", n_clusters: int = N_CLUSTERS) -> dict:
+    """Uygulamanın ve raporun okuyacağı özet metrikleri JSON olarak yazar."""
+    table = compare_models(results, test[FEATURES], test[TARGET])
+    tuned = table[table["variant"] == "tuned"]
+    best = tuned.iloc[0]["model"]
+    models = []
+    for row in table.to_dict("records"):
+        params = results[row["model"]]["best_params"] if row["variant"] == "tuned" else {}
+        models.append({**row, "best_params": params,
+                       "cv_rmse": results[row["model"]]["cv_rmse"] if row["variant"] == "tuned" else None})
+    report = {
+        "best_model": best,
+        "test_years": [int(test["Year"].min()), int(test["Year"].max())],
+        "models": models,
+        "split_comparison": split_comparison(df, results, n_clusters).to_dict("records") if df is not None else [],
+        "per_item": per_item_error(results[best]["tuned"], test).to_dict("records"),
+        "train_ranges": {c: [float(train[c].min()), float(train[c].max())] for c in NUM_COLS},
+    }
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    return report
