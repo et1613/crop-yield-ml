@@ -6,6 +6,16 @@ import matplotlib
 
 matplotlib.use("Agg")  # ekran olmadan PNG üretmek için
 import matplotlib.pyplot as plt
+from cycler import cycler
+
+# Grafiklerin web arayüzüyle aynı sade görünümü: doğal renkler, ince ızgara, üst/sağ çerçeve yok
+plt.rcParams.update({
+    "axes.prop_cycle": cycler(color=["#2F5D46", "#3E5C76", "#8AA68F", "#9C6B4E", "#5B605C", "#7C8A3A"]),
+    "axes.edgecolor": "#C9C6BC", "axes.labelcolor": "#1F2421", "axes.titleweight": "bold",
+    "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
+    "grid.color": "#ECEAE3", "grid.linewidth": 0.8, "xtick.color": "#5E655F", "ytick.color": "#5E655F",
+    "figure.facecolor": "white", "savefig.facecolor": "white", "font.size": 10,
+})
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
@@ -103,7 +113,7 @@ def plot_pred_vs_actual(y_true, y_pred, path: Path, title: str = "Tahmin vs. ger
     fig, ax = plt.subplots(figsize=(5, 5))
     ax.scatter(y_true, y_pred, s=6, alpha=0.4)
     lim = [0, max(np.max(y_true), np.max(y_pred))]
-    ax.plot(lim, lim, "r--", lw=1, label="mükemmel tahmin")
+    ax.plot(lim, lim, ls="--", color="#1F2421", lw=1, label="mükemmel tahmin")
     ax.set_xlabel("Gerçek verim (t/ha)")
     ax.set_ylabel("Tahmin (t/ha)")
     ax.set_title(title)
@@ -115,7 +125,7 @@ def plot_residuals(y_true, y_pred, path: Path) -> Path:
     residuals = np.asarray(y_true) - np.asarray(y_pred)
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.scatter(y_pred, residuals, s=6, alpha=0.4)
-    ax.axhline(0, color="r", lw=1)
+    ax.axhline(0, color="#1F2421", lw=1, ls="--")
     ax.set_xlabel("Tahmin (t/ha)")
     ax.set_ylabel("Hata = gerçek − tahmin")
     ax.set_title("Hata (residual) grafiği")

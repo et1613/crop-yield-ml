@@ -50,7 +50,7 @@ def model_selector(models: dict, report: dict, key: str, default: str | None = N
     best = report["best_model"]
     name = st.selectbox(
         "Tahmin modeli", names, index=names.index(default or best), key=f"{key}_model",
-        format_func=lambda n: MODEL_LABELS[n] + ("  ⭐ en iyi" if n == best else ""),
+        format_func=lambda n: MODEL_LABELS[n] + (" · en iyi test skoru" if n == best else ""),
     )
     return name, models[name]
 
@@ -60,12 +60,14 @@ def year_line_chart(frame, y_title: str, height: int = 300):
     import altair as alt
     import pandas as pd
 
+    from app.style import tr_axis
+
     data = pd.DataFrame(frame)
     data.index.name = "Year"
     long = data.reset_index().melt("Year", var_name="Seri", value_name="Değer").dropna()
     chart = alt.Chart(long).mark_line(point=True).encode(
         x=alt.X("Year:Q", title="Yıl", scale=alt.Scale(zero=False), axis=alt.Axis(format="d")),
-        y=alt.Y("Değer:Q", title=y_title),
+        y=alt.Y("Değer:Q", title=y_title, axis=tr_axis()),
         color=alt.Color("Seri:N", title=None, legend=alt.Legend(orient="bottom") if data.shape[1] > 1 else None),
         tooltip=["Year:Q", "Seri:N", alt.Tooltip("Değer:Q", format=".2f")],
     ).properties(height=height)

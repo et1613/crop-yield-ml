@@ -1,0 +1,17 @@
+# Arayüz teması: kâğıt tonu zemin, koyu yeşil vurgu, kömür grisi metin
+[theme]
+base = "light"
+primaryColor = "#2F5D46"
+backgroundColor = "#F7F6F2"
+secondaryBackgroundColor = "#EFEDE6"
+textColor = "#1F2421"
+borderColor = "#E2E0D8"
+font = "sans-serif"
+baseRadius = "small"
+showWidgetBorder = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

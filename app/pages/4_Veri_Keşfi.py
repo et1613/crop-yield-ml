@@ -7,40 +7,55 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import streamlit as st
 
 from app.common import require_data, year_line_chart
-from app.utils import default_country
+from app.style import section, setup_page, sidebar_scope
+from app.utils import DEFAULT_COUNTRY, default_country, format_tr, items_for_country
 
-st.set_page_config(page_title="Veri Keşfi", page_icon="🔎", layout="wide")
-st.title("🔎 Veri Keşfi")
+setup_page("Veri Keşfi", "Veri keşfi",
+           "Bir ülkenin ürün verimlerini zaman içinde ve dünya ortalamasıyla karşılaştırır.")
 
 df = require_data()
-c1, c2, c3, c4 = st.columns(4)
-c1.metric("Satır", f"{len(df):,}")
-c2.metric("Ülke", df["Area"].nunique())
-c3.metric("Ürün", df["Item"].nunique())
-c4.metric("Yıllar", f"{df['Year'].min()}–{df['Year'].max()}")
+sidebar_scope(df)
 
+missing_years = sorted(set(range(df["Year"].min(), df["Year"].max() + 1)) - set(df["Year"].unique()))
+st.markdown(
+    f'<p class="result-note">{format_tr(len(df), 0)} satır · {df["Area"].nunique()} ülke · {df["Item"].nunique()} ürün · '
+    f'{df["Year"].min()}–{df["Year"].max()}'
+    + (f" ({', '.join(map(str, missing_years))} verisi yok)" if missing_years else "") + "</p>",
+    unsafe_allow_html=True)
+
+section("Filtre")
 countries = sorted(df["Area"].unique())
-country = st.selectbox("Ülke", countries, index=countries.index(default_country(df)))
+c1, c2 = st.columns(2)
+country = c1.selectbox("Ülke", countries, index=countries.index(default_country(df)))
+items = items_for_country(df, country)
+item = c2.selectbox("Dünya karşılaştırması için ürün", items)
+if DEFAULT_COUNTRY not in countries:
+    st.caption(f"Veride {DEFAULT_COUNTRY} bulunmadığı için alfabetik ilk ülke gösteriliyor.")
+st.caption(f"{country} için veride {len(items)} ürün var; listede sadece bunlar görünür.")
+
 sub = df[df["Area"] == country]
 
-st.subheader(f"{country}: ürün bazında verim trendi (t/ha)")
-year_line_chart(sub.pivot_table(index="Year", columns="Item", values="yield_t_ha"), "Verim (t/ha)", height=350)
+section(f"{country}: ürün bazında verim (t/ha)")
+year_line_chart(sub.pivot_table(index="Year", columns="Item", values="yield_t_ha"), "Verim (t/ha)", height=320)
 
-item = st.selectbox("Dünya karşılaştırması için ürün", sorted(sub["Item"].unique()))
+section(f"{item}: {country} ve dünya ortalaması")
 world = df[df["Item"] == item].groupby("Year")["yield_t_ha"].mean().rename("Dünya ortalaması")
 local = sub[sub["Item"] == item].set_index("Year")["yield_t_ha"].rename(country)
-st.subheader(f"{item}: {country} vs. dünya ortalaması")
-year_line_chart(world.to_frame().join(local), "Verim (t/ha)")
+year_line_chart(world.to_frame().join(local), "Verim (t/ha)", height=280)
+st.caption("Dünya ortalaması, o ürünü üreten tüm ülkelerin yıllık ortalamasıdır (üretim miktarıyla ağırlıklı değildir).")
 
-st.subheader(f"{country}: iklim ve pestisit")
-cc1, cc2, cc3 = st.columns(3)
+section(f"{country}: iklim ve pestisit")
 yearly = sub.groupby("Year")[["avg_temp", "pesticides_tonnes", "average_rain_fall_mm_per_year"]].mean()
+cc1, cc2, cc3 = st.columns(3)
 with cc1:
-    year_line_chart(yearly[["avg_temp"]], "Sıcaklık (°C)", height=220)
+    year_line_chart(yearly[["avg_temp"]], "Sıcaklık (°C)", height=200)
 with cc2:
-    year_line_chart(yearly[["pesticides_tonnes"]], "Pestisit (ton)", height=220)
+    year_line_chart(yearly[["pesticides_tonnes"]], "Pestisit (ton)", height=200)
 with cc3:
-    year_line_chart(yearly[["average_rain_fall_mm_per_year"]], "Yağış (mm)", height=220)
+    year_line_chart(yearly[["average_rain_fall_mm_per_year"]], "Yağış (mm/yıl)", height=200)
+
+st.info("**Veri sınırları:** Pestisit ülkenin toplam kullanımıdır, ürüne özel değildir. Yağış her ülke için tüm "
+        "yıllarda aynı (uzun dönem ortalaması). Veri 2013'te biter.")
 
 with st.expander("Ham veriyi göster"):
     st.dataframe(sub, width="stretch", hide_index=True)

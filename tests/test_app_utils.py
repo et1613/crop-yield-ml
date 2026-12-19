@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 
 from app.utils import (
@@ -125,3 +126,35 @@ def test_scenario_curve_shape(toy_df):
     assert list(curve.columns) == ["delta_temp", "yield_t_ha"]
     assert len(curve) == len(deltas)
     assert curve["yield_t_ha"].is_monotonic_decreasing
+
+
+def test_extrapolation_details_lists_value_and_range():
+    from app.utils import extrapolation_details
+
+    ranges = {"avg_temp": [1.88, 30.32], "pesticides_tonnes": [0.04, 335742.0]}
+    lines = extrapolation_details({"avg_temp": 40.0, "pesticides_tonnes": 0.0}, ranges, ["avg_temp", "pesticides_tonnes"])
+    assert lines[0] == "Ortalama sıcaklık: 40,0 °C (eğitim aralığı 1,9–30,3 °C)"
+    assert lines[1] == "Pestisit: 0 ton (eğitim aralığı 0,04–335.742 ton)"
+
+
+def test_scenario_summary_best_and_worst():
+    import pandas as pd
+
+    from app.utils import scenario_summary
+
+    curve = pd.DataFrame({"delta_temp": [-1.0, 0.0, 1.0, 2.0], "yield_t_ha": [2.0, 2.5, 3.0, 1.5]})
+    s = scenario_summary(curve, now=2.5)
+    assert (s["best_delta"], s["best_yield"]) == (1.0, 3.0)
+    assert (s["worst_delta"], s["worst_yield"]) == (2.0, 1.5)
+    assert s["best_pct"] == pytest.approx(20.0)
+    assert s["worst_pct"] == pytest.approx(-40.0)
+
+
+def test_scenario_summary_zero_baseline_has_no_percent():
+    import pandas as pd
+
+    from app.utils import scenario_summary
+
+    curve = pd.DataFrame({"delta_temp": [0.0, 1.0], "yield_t_ha": [0.0, 0.0]})
+    s = scenario_summary(curve, now=0.0)
+    assert s["best_pct"] is None and s["worst_pct"] is None

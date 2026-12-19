@@ -92,3 +92,46 @@ def scenario_curve(model, base_inputs: dict, deltas=np.arange(-1, 3.25, 0.25)) -
     rows["avg_temp"] = base_inputs["avg_temp"] + np.asarray(deltas)
     preds = np.clip(model.predict(rows[FEATURES]), 0, None)
     return pd.DataFrame({"delta_temp": np.asarray(deltas, dtype=float), "yield_t_ha": preds})
+
+
+# Uyarı metinleri için: (etiket, birim, ondalık basamak)
+_INPUT_FORMAT = {
+    "Year": ("Yıl", "", 0),
+    "average_rain_fall_mm_per_year": ("Yıllık yağış", "mm", 0),
+    "pesticides_tonnes": ("Pestisit", "ton", 0),
+    "avg_temp": ("Ortalama sıcaklık", "°C", 1),
+}
+
+
+def format_tr(value: float, decimals: int = 1, grouping: bool = True) -> str:
+    """Sayıyı Türkçe biçimde yazar: ondalık virgül, binlik nokta (ör. 335.742 ve 40,0)."""
+    text = f"{value:,.{decimals}f}" if grouping else f"{value:.{decimals}f}"
+    return text.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def extrapolation_details(inputs: dict, train_ranges: dict, flags: list[str]) -> list[str]:
+    """Aralık dışı her giriş için 'Etiket: değer birim (eğitim aralığı a–b birim)' satırları."""
+    lines = []
+    for col in flags:
+        label, unit, dec = _INPUT_FORMAT[col]
+        group = col != "Year"
+        lo, hi = train_ranges[col]
+        u = f" {unit}" if unit else ""
+        lo_dec = 2 if 0 < abs(lo) < 1 else dec  # 0,04 gibi küçük sınırlar 0'a yuvarlanmasın
+        lines.append(f"{label}: {format_tr(inputs[col], dec, group)}{u} "
+                     f"(eğitim aralığı {format_tr(lo, lo_dec, group)}–{format_tr(hi, dec, group)}{u})")
+    return lines
+
+
+def scenario_summary(curve: pd.DataFrame, now: float) -> dict:
+    """Senaryo eğrisindeki en yüksek ve en düşük tahmini, bugüne (değişim = 0) göre yüzdesiyle döndürür."""
+    best = curve.loc[curve["yield_t_ha"].idxmax()]
+    worst = curve.loc[curve["yield_t_ha"].idxmin()]
+
+    def pct(y):
+        return (y - now) / now * 100 if now > 0 else None
+
+    return {"best_delta": float(best["delta_temp"]), "best_yield": float(best["yield_t_ha"]),
+            "best_pct": pct(float(best["yield_t_ha"])),
+            "worst_delta": float(worst["delta_temp"]), "worst_yield": float(worst["yield_t_ha"]),
+            "worst_pct": pct(float(worst["yield_t_ha"]))}
