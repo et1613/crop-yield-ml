@@ -323,3 +323,74 @@ def test_items_sorted_by_turkish_alphabet():
 
     assert items_by_turkish_name(["Wheat", "Rice, paddy", "Cassava", "Sweet potatoes", "Sorghum"]) == [
         "Wheat", "Rice, paddy", "Cassava", "Sorghum", "Sweet potatoes"]  # Buğday, Çeltik, Manyok, Sorgum, Tatlı patates
+
+
+
+# --- Geçmiş ve belirsizlik notları, Türkçe ekler, önbellek ------------------------------------------------------
+import pandas as pd  # noqa: E402
+
+from app.utils import history_note, history_status, tr_suffix  # noqa: E402
+
+
+def _history_df():
+    rows = [("A", "X", y) for y in range(1995, 2014) if y != 2003]  # uzun seri (eğitimde 14 yıl)
+    rows += [("A", "Y", y) for y in range(2010, 2014)]  # ülke biliniyor, bu ürün eğitimde yok
+    rows += [("A", "Z", y) for y in range(2006, 2014)]  # eğitimde yalnızca 4 yıl
+    rows += [("B", "X", y) for y in (2012, 2013)]  # ülke eğitimde hiç yok (Sudan gibi)
+    return pd.DataFrame(rows, columns=["Area", "Item", "Year"]).assign(yield_t_ha=1.0)
+
+
+@pytest.mark.parametrize("country, item, level, n_train", [
+    ("A", "X", "normal", 14), ("A", "Y", "no_history", 0), ("A", "Z", "short", 4), ("B", "X", "new_country", 0)])
+def test_history_status_levels(country, item, level, n_train):
+    status = history_status(_history_df(), country, item, train_end=2009)
+    assert status["level"] == level
+    assert status["n_train_years"] == n_train
+
+
+def test_history_note_only_for_weak_histories():
+    df = _history_df()
+    report = {"models": [{"model": "random_forest", "variant": "tuned", "mae": 1.186}],
+              "unseen_country": [{"model": "random_forest", "mae": 2.891}]}
+    assert history_note(history_status(df, "A", "X", 2009), "A", "Ürün X") is None
+    new = history_note(history_status(df, "B", "X", 2009), "B", "Ürün X", report, "random_forest")
+    assert "B" in new and "2012–2013" in new and "hiç görmedi" in new
+    assert "2,89" in new and "1,19" in new  # yeni ve bilinen ülke sapması metrics.json'dan
+    missing = history_note(history_status(df, "A", "Y", 2009), "A", "Ürün Y")
+    assert "hiç yok" in missing and "2010–2013" in missing
+    short = history_note(history_status(df, "A", "Z", 2009), "A", "Ürün Z")
+    assert "yalnızca 4 yıl" in short and "2006–2009" in short
+
+
+@pytest.mark.parametrize("n, case, expected", [
+    (1990, "ablative", "1990'dan"), (2012, "ablative", "2012'den"), (2013, "ablative", "2013'ten"),
+    (2006, "ablative", "2006'dan"), (2000, "ablative", "2000'den"), (2010, "ablative", "2010'dan"),
+    (1994, "ablative", "1994'ten"), (2009, "dative", "2009'a"), (2012, "dative", "2012'ye"),
+    (2013, "dative", "2013'e"), (2013, "locative", "2013'te"), (2010, "locative", "2010'da")])
+def test_tr_suffix_follows_vowel_harmony(n, case, expected):
+    assert tr_suffix(n, case) == expected
+
+
+def test_cached_artifacts_reload_after_model_file_changes(tmp_path):
+    """Önbellek anahtarı dosya imzasıdır: model dosyası değişince sayfalar yeni modeli kullanır."""
+    import os
+
+    import joblib
+    import streamlit as st
+
+    from app import common
+    from app.utils import artifacts_signature
+
+    joblib.dump(ConstModel(1.0), tmp_path / "best_model.joblib")
+    joblib.dump(ConstModel(1.0), tmp_path / "knn.joblib")
+    _write_report(tmp_path, "knn")
+    report = tmp_path / "metrics.json"
+    st.cache_resource.clear()
+    first = common._artifacts(tmp_path, report, artifacts_signature(tmp_path, report))
+    assert common._artifacts(tmp_path, report, artifacts_signature(tmp_path, report)) is first  # önbellekten
+    joblib.dump(ConstModel(2.0), tmp_path / "knn.joblib")
+    os.utime(tmp_path / "knn.joblib", ns=(1, 2_000_000_000_000_000_000))
+    fresh = common._artifacts(tmp_path, report, artifacts_signature(tmp_path, report))
+    st.cache_resource.clear()
+    assert fresh is not first
+    assert fresh[0]["knn"].predict([0])[0] == 2.0

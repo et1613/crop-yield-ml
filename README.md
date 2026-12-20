@@ -4,7 +4,7 @@
 - **Öğretim üyesi:** Doç. Dr. M. Erdem İsenkul
 - **Hazırlayan:** [Ad Soyad] ([Öğrenci No])
 - **Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). FAO ve Dünya Bankası kaynaklı; Kaggle'da lisansı World Bank Dataset Terms of Use.
-- **Rapor:** [reports/rapor.md](reports/rapor.md) · **Sınav çalışma notları:** [CALISMA_NOTLARI.md](CALISMA_NOTLARI.md)
+- **Rapor:** [reports/rapor.docx](reports/rapor.docx) (Word)
 
 Bu proje bir **denetimli regresyon** problemidir: ülke (`Area`), ürün (`Item`), yıl (`Year`), yıllık yağış (`average_rain_fall_mm_per_year`), pestisit (`pesticides_tonnes`) ve ortalama sıcaklıktan (`avg_temp`) hektar başına ürün verimini tahmin eder. Hedef `hg/ha_yield / 10.000` ile **t/ha** birimine çevrilir. Motivasyon gıda güvenliği ve verimin iklime duyarlılığı. Beş makine öğrenmesi modeli karşılaştırıldı ve sonuçlar bir Streamlit web uygulamasıyla sunuldu. Türkiye verisine odaklanılıyor (veride 6 ürünle var).
 
@@ -27,7 +27,7 @@ Modeller 1990–2009 verisiyle eğitildi ve 2010–2013 yıllarında test edildi
 - **Basit bir naif tahmin de aynı düzeyde.** Her ülke-ürünün son verimini tekrarlamak (RMSE 2,05) ile KNN (2,16) arasındaki fark, ülke-ürün serileri üzerinden yapılan bootstrap'ta anlamlı değil (%95 güven aralığı 0'ı içeriyor). KNN'in tahmini aslında aynı serinin son iki yılının ortalaması (korelasyon 0,9998). Bilinen ülkelerde kısa vadede verimi en iyi geçmiş verim açıklıyor.
 - **Hiç görülmemiş ülkelerde tablo değişiyor.** Ülkeye göre gruplanmış CV'de Random Forest en iyi (R² 0,63), KNN naif ürün ortalamasından bile kötü (R² 0,40 ve 0,52). KNN ile Random Forest arasındaki zamansal test farkı da anlamlı değil. Bu yüzden uygulamanın Tahmin ve İklim Senaryosu sayfaları, girdilere tepki veren **Random Forest** ile açılır.
 - **Rastgele ayrım skorları olduğundan iyi gösteriyor.** Rastgele ayrımla KNN'in R² değeri 0,975; zamansal ayrımda 0,939.
-- Ayrıntılar için [rapora](reports/rapor.md) bakın.
+- Ayrıntılar için [rapora](reports/rapor.docx) bakın.
 
 ## Kurulum
 
@@ -61,7 +61,7 @@ Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham v
 python -m src.train                # 5 modeli eğitir, optimize eder ve değerlendirir (~3 dk); models/ ve reports/metrics.json'u yazar
 python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
 streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
-pytest                             # 165 test
+pytest                             # 228 test
 ```
 
 Bütün eğitilmiş modeller repoda; temiz bir klonda uygulama ve testler eğitim yapmadan çalışır. En büyük dosya Random Forest (≈ 27 MB). Ağaç sayısı bu yüzden en fazla 100 ile sınırlandı: 350 ağaç CV hatasını yalnızca %0,4 azaltıyor ama dosyayı 96 MB'a çıkarıyordu (GitHub 50 MB'ta uyarır, 100 MB'ta reddeder).
@@ -103,6 +103,7 @@ Bütün model dosyaları repoda olduğu için bulut uygulaması yereldekiyle ayn
 - **Modeller:** Lineer, Polinom + Ridge, KNN, Karar Ağacı, Random Forest. Hepsi aynı `Pipeline` içinde, böylece veri sızıntısı olmuyor.
 - **Optimizasyon:** `GridSearchCV`; Random Forest için `RandomizedSearchCV` (30 deneme). Skor RMSE. En iyi model CV RMSE ile seçilir.
 - **Ek değerlendirme:** naif tahminler (son yılın verimi, seri ve ürün ortalaması), ülke-ürün serileri üzerinden eşleştirilmiş bootstrap güven aralıkları, yıllara göre hata, ülkeye göre gruplanmış CV (hiç görülmemiş ülkeler), permütasyon önemi.
+- **Deney (ana hatta bağlı değil):** gecikmeli verim öznitelikleri ve melez model ayrı `deney/lag-ozellikleri` dalında (`experiments/`). Sonuç: naif tahmini aynı bootstrap testinde geçmedi.
 
 ## Klasör yapısı
 
@@ -114,10 +115,9 @@ crop-yield-ml/
 ├── docs/                # başlangıçtaki tasarım dokümanı ve uygulama planı (tarihsel)
 ├── models/              # eğitilmiş modeller (.joblib)
 ├── notebooks/           # 01_eda, 02_modelleme
-├── reports/             # rapor.md, metrics.json, figures/
-├── src/                 # config, data, features, train, evaluate
+├── reports/             # rapor.docx, metrics.json, figures/
+├── src/                 # config, data, features, train, evaluate, figures
 ├── tests/               # pytest testleri
-├── CALISMA_NOTLARI.md   # sınav çalışma notları
 └── requirements.txt
 ```
 

@@ -55,11 +55,23 @@ if unseen_models:
                      "model de odur.")
 takeaway(" ".join(parts))
 
-boxes = [stat("Uygulamanın modeli", MODEL_LABELS[app_model])]
+def note(text: str) -> str:
+    return f'<div class="k" style="margin-top:0.35rem">{text}</div>'
+
+
+# İki ayrı rol: genel en iyi model eğitim yıllarındaki çapraz doğrulamayla seçilir; uygulama ise koşullara tepki veren
+# modeli kullanır. İkisi farklıysa ikisi de gösterilir.
+boxes = []
+if best != app_model:
+    boxes.append(stat("Çapraz doğrulamada en iyi", MODEL_LABELS[best], "",
+                      note("Eğitim yıllarındaki doğrulamayla seçildi; koşullara neredeyse tepki vermez.")
+                      if best == "knn" else note("Eğitim yıllarındaki doğrulamayla seçildi.")))
+boxes.append(stat("Uygulamanın modeli", MODEL_LABELS[app_model], "",
+                  note("Tahmin ve senaryo sayfalarında; sıcaklık, yağış ve pestisite tepki verir.")))
 if app_model in tuned.index:
-    boxes.append(stat("Bilinen ülkelerde ortalama sapma", format_tr(tuned.loc[app_model, "mae"], 2), "t/ha"))
-if app_model in unseen:
-    boxes.append(stat("Yeni ülkelerde ortalama sapma", format_tr(unseen[app_model]["mae"], 2), "t/ha"))
+    new_text = (f" Hiç görülmemiş ülkelerde {format_tr(unseen[app_model]['mae'], 2)} t/ha." if app_model in unseen else "")
+    boxes.append(stat(f"{MODEL_LABELS[app_model]} · ortalama sapma", format_tr(tuned.loc[app_model, "mae"], 2), "t/ha",
+                      note(f"Bilinen ülkeler, {y0}–{y1}.{new_text}")))
 stats(*boxes)
 
 scenario = st.segmented_control("Durum", [KNOWN, NEW] if unseen_models else [KNOWN], default=KNOWN,
@@ -194,7 +206,7 @@ with st.expander("Teknik detaylar"):
             f"[{format_tr(lo, 3)}; {format_tr(hi, 3)}]" for lo, hi in zip(boot["ci_low"], boot["ci_high"])],
             Sonuç=boot.apply(verdict, axis=1))
         st.dataframe(boot[["Model", "rmse_diff", "Aralık", "Sonuç"]], hide_index=True, width="stretch", column_config={
-            "rmse_diff": st.column_config.NumberColumn(f"RMSE farkı ({MODEL_LABELS[best]}'e göre)", format="%+.3f"),
+            "rmse_diff": st.column_config.NumberColumn(f"RMSE farkı (model − {MODEL_LABELS[best]})", format="%+.3f"),
             "Aralık": st.column_config.TextColumn("%95 güven aralığı")})
         st.caption("Test seti, ülke-ürün serileri yerine konarak 2.000 kez yeniden örneklendi; iki model her örnekte "
                    "aynı satırlarla ölçüldü. Pozitif fark: model en iyiden kötü. Aralık 0'ı içeriyorsa fark ayırt edilemez.")

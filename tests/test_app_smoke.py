@@ -190,3 +190,109 @@ def test_pages_tolerate_legacy_metrics_and_missing_forest(page, tmp_path, monkey
     if page != "app/pages/3_Model_Karşılaştırma.py":
         key = "tahmin_model" if page == "app/Tahmin.py" else "senaryo_model"
         assert at.selectbox(key=key).value == "tree"
+
+
+
+# --- Belirsizlik ipuçları, model ayrımı ve grafiklerin gerçekten çizilmesi ----------------------------------------
+SELECT_KEYS = {"app/Tahmin.py": "tahmin", "app/pages/2_İklim_Senaryosu.py": "senaryo", "app/pages/4_Veri_Keşfi.py": "kesif"}
+
+
+def _main_text(at) -> str:
+    """Ana görünümdeki (Teknik detaylar dışındaki) markdown, uyarı, bilgi ve açıklama metinleri."""
+    tech = {id(m) for e in at.expander if e.label == "Teknik detaylar" for m in e.markdown}
+    parts = [m.value for m in at.markdown if id(m) not in tech]
+    parts += [w.value for w in at.warning] + [i.value for i in at.info] + [c.value for c in at.caption]
+    return " ".join(parts)
+
+
+@needs_artifacts
+@pytest.mark.parametrize("page", list(SELECT_KEYS))
+def test_new_country_shows_uncertainty_note(page):
+    """Sudan eğitim verisinde hiç yok (yalnızca 2012–2013): üç sayfa da bunu açıkça uyarır."""
+    at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
+    at.selectbox(key=f"{SELECT_KEYS[page]}_country").set_value("Sudan").run()
+    assert not at.exception, at.exception
+    notes = " ".join(w.value for w in at.warning)
+    assert "Sudan" in notes and "hiç görmedi" in notes
+
+
+@needs_artifacts
+@pytest.mark.parametrize("country, item, expected", [
+    ("Austria", "Sorghum", "hiç yok"), ("Montenegro", "Maize", "yalnızca 4 yıl")])
+def test_prediction_page_flags_series_without_training_history(country, item, expected):
+    at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
+    at.selectbox(key="tahmin_country").set_value(country).run()
+    at.selectbox(key="tahmin_item").set_value(item).run()
+    assert not at.exception, at.exception
+    assert expected in " ".join(n.value for n in list(at.warning) + list(at.info))
+
+
+@needs_artifacts
+def test_prediction_page_shows_typical_error_and_no_history_note_for_long_series():
+    at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
+    assert not at.warning  # Türkiye / Buğday: uzun geçmiş, aralık içi girdiler
+    hero = next(m.value for m in at.markdown if 'class="hero-value"' in m.value)
+    assert "ortalama" in hero and "sapıyor" in hero  # belirsizlik ipucu sonuç kartının içinde
+
+
+@needs_artifacts
+def test_new_country_error_is_stated_once_with_the_matching_number():
+    """Sudan: sonuç kartı yeni ülke sapmasını bilinen ülkelerle kıyaslar, uyarı aynı sayıyı tekrarlamaz;
+    İklim sayfasının dipnotu senaryo farkları için bilinen ülke değil yeni ülke sapmasını eşik alır."""
+    import json
+
+    from app.utils import format_tr
+
+    report = json.loads((REPORTS_DIR / "metrics.json").read_text(encoding="utf-8"))
+    at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
+    at.selectbox(key="tahmin_country").set_value("Sudan").run()
+    assert not at.exception, at.exception
+    model = at.selectbox(key="tahmin_model").value
+    unseen = format_tr(next(u["mae"] for u in report["unseen_country"] if u["model"] == model), 2)
+    known = format_tr(next(m["mae"] for m in report["models"] if m["model"] == model and m["variant"] == "tuned"), 2)
+    hero = next(m.value for m in at.markdown if 'class="hero-value"' in m.value)
+    assert f"{unseen} t/ha" in hero and f"bilinen ülkelerde {known} t/ha" in hero
+    notes = " ".join(w.value for w in at.warning)
+    assert "hiç görmedi" in notes and unseen not in notes
+
+    at = AppTest.from_file(str(ROOT / "app/pages/2_İklim_Senaryosu.py"), default_timeout=120).run()
+    at.selectbox(key="senaryo_country").set_value("Sudan").run()
+    assert not at.exception, at.exception
+    foot = " ".join(m.value for m in at.markdown if 'class="footnote"' in m.value)
+    assert f"hiç görülmemiş ülkelerde ortalama {unseen} t/ha saptı" in foot
+
+
+@needs_artifacts
+def test_model_choice_separates_cv_best_from_app_default():
+    """CV ile seçilen en iyi model (KNN) ile uygulamanın varsayılanı (Random Forest) ayrı ayrı adlandırılır."""
+    at = AppTest.from_file(str(ROOT / "app/Tahmin.py"), default_timeout=120).run()
+    options = at.selectbox(key="tahmin_model").options
+    assert any("önerilen" in o for o in options) and any("çapraz doğrulamada en iyi" in o for o in options)
+    at = AppTest.from_file(str(ROOT / "app/pages/3_Model_Karşılaştırma.py"), default_timeout=120).run()
+    assert not at.exception, at.exception
+    main = _main_text(at)
+    assert "Çapraz doğrulamada en iyi" in main and "Uygulamanın modeli" in main
+
+
+def _chart_rows(chart) -> int:
+    """Bir Altair grafiğinin (Vega-Lite) veri tablolarındaki toplam satır sayısı."""
+    import pyarrow as pa
+
+    blobs = [d.data.data for d in chart.proto.datasets] + ([chart.proto.data.data] if chart.proto.data.data else [])
+    return sum(pa.ipc.open_stream(b).read_all().num_rows for b in blobs)
+
+
+@needs_artifacts
+@pytest.mark.parametrize("page, minimum", [("app/Tahmin.py", 1), ("app/pages/2_İklim_Senaryosu.py", 1),
+                                           ("app/pages/3_Model_Karşılaştırma.py", 4), ("app/pages/4_Veri_Keşfi.py", 4)])
+def test_pages_render_non_empty_charts(page, minimum):
+    import json
+
+    at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
+    assert not at.exception, at.exception
+    charts = at.get("vega_lite_chart")
+    assert len(charts) >= minimum
+    for chart in charts:
+        spec = json.loads(chart.proto.spec)
+        assert "layer" in spec or "mark" in spec
+        assert _chart_rows(chart) > 0

@@ -36,6 +36,12 @@ COLUMN_LABELS = {
     "pesticides_tonnes": "Pestisit (ton)",
     "avg_temp": "Ortalama sıcaklık (°C)",
 }
+# Veri setindeki (FAO) İngilizce ürün adlarının arayüzde ve grafiklerde görünen Türkçe karşılıkları; veri değişmez
+ITEM_LABELS = {
+    "Cassava": "Manyok", "Maize": "Mısır", "Plantains and others": "Plantain muzu",
+    "Potatoes": "Patates", "Rice, paddy": "Çeltik", "Sorghum": "Sorgum", "Soybeans": "Soya fasulyesi",
+    "Sweet potatoes": "Tatlı patates", "Wheat": "Buğday", "Yams": "Yam",
+}
 # Makine öğrenmesi kullanmayan karşılaştırma tahminleri (src/evaluate.py::naive_predictions)
 NAIVE_LABELS = {
     "persistence": "Naif: son yılın verimi",

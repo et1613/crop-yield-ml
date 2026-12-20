@@ -1,6 +1,6 @@
 # Tarımsal Ürün Verimi Tahmini — Uygulama Planı
 
-> **Tarihsel belge:** Bu doküman projenin başlangıç planıdır ve sonradan değişen kararları içerir. Güncel yöntem ve sonuçlar için [reports/rapor.md](../reports/rapor.md) geçerlidir. Başlıca farklar: en iyi model test RMSE'si yerine çapraz doğrulama (CV) RMSE'siyle seçilir; Random Forest en fazla 100 ağaçla sınırlıdır ve repodadır; değerlendirmeye naif tahminler, bootstrap güven aralıkları, ülke bazlı CV ve permütasyon önemi eklendi; uygulamanın varsayılan modeli Random Forest'tır.
+> **Tarihsel belge:** Bu doküman projenin başlangıç planıdır ve sonradan değişen kararları içerir. Güncel yöntem ve sonuçlar için [reports/rapor.docx](../reports/rapor.docx) geçerlidir. Başlıca farklar: en iyi model test RMSE'si yerine çapraz doğrulama (CV) RMSE'siyle seçilir; Random Forest en fazla 100 ağaçla sınırlıdır ve repodadır; değerlendirmeye naif tahminler, bootstrap güven aralıkları, ülke bazlı CV ve permütasyon önemi eklendi; uygulamanın varsayılan modeli Random Forest'tır.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

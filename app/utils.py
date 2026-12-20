@@ -6,7 +6,8 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.config import COLUMN_LABELS, MODEL_LABELS, NAIVE_LABELS, NUM_COLS  # noqa: F401 (sayfalar buradan içe aktarır)
+from src.config import COLUMN_LABELS, ITEM_LABELS, MODEL_LABELS, NAIVE_LABELS, NUM_COLS  # noqa: F401 (sayfalar buradan içe aktarır)
+from src.config import TEST_START_YEAR
 from src.train import FEATURES, MODEL_NAMES
 
 DEFAULT_COUNTRY = "Turkey"
@@ -170,12 +171,85 @@ def signed_pct(x: float, decimals: int = 1) -> str:
     return f"{'-' if x < 0 else '+'}%{format_tr(abs(x), decimals)}"
 
 
-# Veri setindeki (FAO) İngilizce ürün adlarının arayüzde görünen Türkçe karşılıkları; veri değişmez
-ITEM_LABELS = {
-    "Cassava": "Manyok", "Maize": "Mısır", "Plantains and others": "Plantain muzu",
-    "Potatoes": "Patates", "Rice, paddy": "Çeltik", "Sorghum": "Sorgum", "Soybeans": "Soya fasulyesi",
-    "Sweet potatoes": "Tatlı patates", "Wheat": "Buğday", "Yams": "Yam",
-}
+# Sayının okunuşundaki son kelime; ek bu kelimeye göre seçilir (2012 → "iki" → 2012'den, 2010 → "on" → 2010'dan)
+_ONES = {1: "bir", 2: "iki", 3: "üç", 4: "dört", 5: "beş", 6: "altı", 7: "yedi", 8: "sekiz", 9: "dokuz"}
+_TENS = {1: "on", 2: "yirmi", 3: "otuz", 4: "kırk", 5: "elli", 6: "altmış", 7: "yetmiş", 8: "seksen", 9: "doksan"}
+_VOWELS = "aeıioöuü"
+
+
+def tr_suffix(n: int, case: str) -> str:
+    """Sayıya ses uyumuna uygun Türkçe ek.
+
+    case: "ablative" (1990'dan, 2012'den, 2013'ten), "dative" (2009'a, 2012'ye), "locative" (2013'te, 2010'da).
+    """
+    value = abs(int(n))
+    if value % 10:
+        word = _ONES[value % 10]
+    elif value % 100:
+        word = _TENS[value // 10 % 10]
+    else:
+        word = "yüz" if value % 1000 else ("bin" if value else "sıfır")
+    a = "a" if [ch for ch in word if ch in _VOWELS][-1] in "aıou" else "e"
+    d = "t" if word[-1] in "çfhkpsşt" else "d"
+    suffix = {"ablative": d + a + "n", "locative": d + a,
+              "dative": ("y" if word[-1] in _VOWELS else "") + a}[case]
+    return f"{int(n)}'{suffix}"
+
+
+HISTORY_SHORT_YEARS = 5  # eğitimde bundan az yılı olan ülke-ürün serisi "kısa geçmiş" sayılır
+
+
+def _span(years: list[int]) -> str:
+    return f"{years[0]}–{years[-1]}" if len(years) > 1 else str(years[0])
+
+
+def history_status(df: pd.DataFrame, country: str, item: str, train_end: int = TEST_START_YEAR - 1) -> dict:
+    """Seçilen ülke-ürün serisinin modelin eğitim yıllarında (≤ train_end) ne kadar görüldüğü.
+
+    level: "new_country" (ülke eğitimde hiç yok, ör. Sudan), "no_history" (ülke var, bu ürün eğitimde yok,
+    ör. Austria / Sorghum), "short" (eğitimde HISTORY_SHORT_YEARS'tan az yıl, ör. Montenegro), "normal".
+    """
+    years = sorted(int(y) for y in df.loc[(df["Area"] == country) & (df["Item"] == item), "Year"].unique())
+    train_years = [y for y in years if y <= train_end]
+    if not ((df["Area"] == country) & (df["Year"] <= train_end)).any():
+        level = "new_country"
+    elif not train_years:
+        level = "no_history"
+    elif len(train_years) < HISTORY_SHORT_YEARS:
+        level = "short"
+    else:
+        level = "normal"
+    return {"level": level, "years": years, "train_years": train_years, "n_years": len(years),
+            "n_train_years": len(train_years), "train_end": train_end}
+
+
+def history_note(status: dict, country: str, crop: str, report: dict | None = None,
+                 model_name: str | None = None) -> str | None:
+    """Geçmişi kısa ya da hiç olmayan seri için kullanıcıya gösterilecek belirsizlik notu; normal seride None.
+
+    report ve model_name verilirse yeni ülke notu, modelin hiç görülmemiş ve bilinen ülkelerdeki ortalama sapmasını
+    metrics.json'dan ekler.
+    """
+    level, years = status["level"], status["years"]
+    span = _span(years) if years else "—"
+    if level == "new_country":
+        note = (f"{country} eğitim verisinde hiç yok; veride yalnızca {span} yılları var. Model bu ülkeyi hiç "
+                "görmedi: tahmin ürün ve iklim bilgisinden genellenir.")
+        unseen = {u["model"]: u for u in (report or {}).get("unseen_country", [])}
+        known = {m["model"]: m for m in (report or {}).get("models", []) if m["variant"] == "tuned"}
+        if model_name in unseen and model_name in known:
+            note += (f" Hiç görülmemiş ülkelerde bu modelin tahminleri ortalama "
+                     f"{format_tr(unseen[model_name]['mae'], 2)} t/ha sapıyor (bilinen ülkelerde "
+                     f"{format_tr(known[model_name]['mae'], 2)} t/ha); sonucu kaba bir yaklaşım olarak okuyun.")
+        return note
+    if level == "no_history":
+        return (f"{country} / {crop} serisi eğitim yıllarında hiç yok; veride yalnızca {span} var. Model bu ülkeyi "
+                "tanıyor ama bu ürünü burada hiç görmedi: tahmin diğer ülke ve ürünlerden genellenir, belirsizliği "
+                "yüksektir.")
+    if level == "short":
+        return (f"{country} / {crop} için eğitimde yalnızca {status['n_train_years']} yıl var "
+                f"({_span(status['train_years'])}). Kısa geçmiş: tahmin, uzun serilere göre daha belirsiz.")
+    return None
 
 
 def item_label(item: str) -> str:

@@ -8,7 +8,7 @@ import streamlit as st
 
 from app.common import country_item_selectors, require_data, year_line_chart
 from app.style import ACCENT, NEUTRAL, card, footnote, pill, setup_page, sidebar_scope, stat, stats, tech_label
-from app.utils import COLUMN_LABELS, format_tr, item_label, items_for_country
+from app.utils import COLUMN_LABELS, format_tr, history_note, history_status, item_label, items_for_country, tr_suffix
 
 setup_page("Veri Keşfi", "Veri keşfi",
            "Bir ülkenin ürün verimlerinin yıllar içinde nasıl değiştiğini ve dünya ortalamasına göre nerede durduğunu görün.")
@@ -31,12 +31,16 @@ growth = (local_last - float(local.loc[first_year])) / float(local.loc[first_yea
     if float(local.loc[first_year]) > 0 and last_year > first_year else None
 
 gap_pill = pill(f"%{format_tr(abs(gap), 0)} {'üstünde' if gap >= 0 else 'altında'}", gap) if gap is not None else ""
-growth_pill = pill(f"{first_year}'dan bu yana %{format_tr(abs(growth), 0)}", growth) if growth is not None else ""
+growth_pill = pill(f"{tr_suffix(first_year, 'ablative')} bu yana %{format_tr(abs(growth), 0)}", growth) \
+    if growth is not None else ""
 stats(
     stat(f"{crop} verimi · {last_year}", format_tr(local_last, 2), "t/ha", growth_pill),
     stat(f"Dünya ortalaması · {last_year}", format_tr(world_last, 2), "t/ha", gap_pill),
     stat(f"{country} için veride", str(len(items_for_country(df, country))), "ürün"),
 )
+status = history_status(df, country, item)  # modellerin eğitim yılları: TEST_START_YEAR öncesi
+if note := history_note(status, country, crop):
+    (st.info if status["level"] == "short" else st.warning)(note)
 
 with card("dunya", f"{crop}: {country} ve dünya ortalaması",
           "Dünya ortalaması, bu ürünü üreten tüm ülkelerin yıllık ortalamasıdır."):
@@ -66,7 +70,7 @@ with card("iklim", f"{country}: iklim ve pestisit"):
 
 missing_years = sorted(set(range(df["Year"].min(), df["Year"].max() + 1)) - set(df["Year"].unique()))
 gap_text = f" ({', '.join(map(str, missing_years))} yok)" if missing_years else ""
-footnote(f"Veri {df['Year'].min()}–{df['Year'].max()} yıllarını kapsar{gap_text} ve {df['Year'].max()}'te biter; "
+footnote(f"Veri {df['Year'].min()}–{df['Year'].max()} yıllarını kapsar{gap_text} ve {tr_suffix(df['Year'].max(), 'locative')} biter; "
          "bugünkü verimler daha yüksek olabilir. Pestisit, ülkenin ürüne özel olmayan toplam kullanımıdır; yağış "
          "uzun dönem ortalamasıdır. Kaynak: FAO ve Dünya Bankası.")
 

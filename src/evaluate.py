@@ -1,5 +1,6 @@
 """Model değerlendirme: metrikler, karşılaştırma tabloları, grafikler ve metrics.json."""
 import json
+import re
 from pathlib import Path
 
 import matplotlib
@@ -12,7 +13,7 @@ from cycler import cycler
 plt.rcParams.update({
     "axes.prop_cycle": cycler(color=["#2F5D46", "#3E5C76", "#8AA68F", "#9C6B4E", "#5B605C", "#7C8A3A"]),
     "axes.edgecolor": "#C9C6BC", "axes.labelcolor": "#1F2421", "axes.titleweight": "bold",
-    "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True,
+    "axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "axes.axisbelow": True,
     "grid.color": "#ECEAE3", "grid.linewidth": 0.8, "xtick.color": "#5E655F", "ytick.color": "#5E655F",
     "figure.facecolor": "white", "savefig.facecolor": "white", "font.size": 10,
 })
@@ -21,10 +22,14 @@ import pandas as pd
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GroupKFold, validation_curve
+from matplotlib.colors import LinearSegmentedColormap
 from sklearn.tree import plot_tree
 
-from src.config import COLUMN_LABELS, MODEL_LABELS, N_CLUSTERS, NAIVE_LABELS, NUM_COLS, RANDOM_STATE, REPORTS_DIR, TARGET  # noqa: F401
+from src.config import (COLUMN_LABELS, ITEM_LABELS, MODEL_LABELS, N_CLUSTERS, NAIVE_LABELS, NUM_COLS,  # noqa: F401
+                        RANDOM_STATE, REPORTS_DIR, TARGET)
 from src.data import random_split, temporal_split
+from src.features import SKEWED_COLS
+from src.figures import save_figure, tr_number, wrap_text
 from src.train import FEATURES, MODEL_NAMES, POLY, SCORING, M, cv_splitter, make_pipeline
 
 SERIES_KEYS = ["Area", "Item"]  # bir "seri": aynı ülke-ürünün yıllar boyunca verimi
@@ -220,28 +225,24 @@ def cluster_ablation(name: str, results: dict, train: pd.DataFrame, test: pd.Dat
 
 
 # ---------------------------------------------------------------- grafikler
-def _save(fig, path: Path) -> Path:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fig.tight_layout()
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-    return path
-
-
+# Bütün grafikler src/figures.py::save_figure ile kaydedilir (kesilmeyen başlık, ondalık virgül).
 PREFIX_LABELS = {"Item": "Ürün", "Area": "Ülke", "iklim_kumesi": "İklim kümesi"}
 RAW_LABELS = {"Area": "Ülke", "Item": "Ürün", **COLUMN_LABELS}  # ham kolonların Türkçe adları
 PARAM_LABELS = {"n_neighbors": "Komşu sayısı (k)", "max_depth": "Maksimum derinlik"}
 
 
 def feature_display_name(name: str) -> str:
-    """ColumnTransformer kolon adını okunur Türkçe ada çevirir (ör. cat__Item_Potatoes → Ürün: Potatoes)."""
+    """ColumnTransformer kolon adını okunur Türkçe ada çevirir (ör. cat__Item_Potatoes → Ürün: Patates).
+
+    Ürünler uygulamadaki Türkçe adıyla yazılır; ülke adları veri setindeki gibi (İngilizce) kalır.
+    """
     block, _, rest = name.partition("__")
     if block == "num":
         return COLUMN_LABELS.get(rest, rest)
     for prefix, label in PREFIX_LABELS.items():
         if rest.startswith(prefix + "_"):
-            return f"{label}: {rest[len(prefix) + 1:]}"
+            value = rest[len(prefix) + 1:]
+            return f"{label}: {ITEM_LABELS.get(value, value) if prefix == 'Item' else value}"
     return rest
 
 
@@ -259,13 +260,13 @@ def plot_model_comparison(table: pd.DataFrame, path: Path) -> Path:
     fig, ax = plt.subplots(figsize=(7.5, 4))
     pivot[["Varsayılan", "Optimize"]].plot.barh(ax=ax, width=0.75)
     for container in ax.containers:
-        ax.bar_label(container, fmt="%.2f", padding=3, fontsize=8)
+        ax.bar_label(container, labels=[tr_number(v, 2) for v in container.datavalues], padding=3, fontsize=8)
     ax.set_xlim(0, pivot.to_numpy().max() * 1.15)
     ax.set_xlabel("Test RMSE (t/ha), 2010–2013 — düşük daha iyi")
     ax.set_ylabel("")
     ax.set_title("Model karşılaştırması: varsayılan ve optimize")
     ax.legend(title=None, loc="upper right")  # sağ üst boş: en iyi modelin çubukları en kısa
-    return _save(fig, path)
+    return save_figure(fig, path)
 
 
 def plot_permutation_importance(table: pd.DataFrame, path: Path, models=("knn", "random_forest")) -> Path:
@@ -284,19 +285,19 @@ def plot_permutation_importance(table: pd.DataFrame, path: Path, models=("knn", 
     ax.set_ylabel("")
     ax.set_title("Permütasyon önemi (test 2010–2013)")
     ax.legend(title=None, loc="lower right")
-    return _save(fig, path)
+    return save_figure(fig, path)
 
 
-def plot_pred_vs_actual(y_true, y_pred, path: Path, title: str = "Tahmin vs. gerçek") -> Path:
+def plot_pred_vs_actual(y_true, y_pred, path: Path, title: str = "Tahmin ve gerçek") -> Path:
     fig, ax = plt.subplots(figsize=(5, 5))
     ax.scatter(y_true, y_pred, s=6, alpha=0.4)
     lim = [0, max(np.max(y_true), np.max(y_pred))]
     ax.plot(lim, lim, ls="--", color="#1F2421", lw=1, label="mükemmel tahmin")
     ax.set_xlabel("Gerçek verim (t/ha)")
-    ax.set_ylabel("Tahmin (t/ha)")
-    ax.set_title(title)
+    ax.set_ylabel("Tahmin edilen verim (t/ha)")
+    ax.set_title(title)  # uzun başlık save_figure'da satırlara bölünür
     ax.legend()
-    return _save(fig, path)
+    return save_figure(fig, path)
 
 
 def plot_residuals(y_true, y_pred, path: Path) -> Path:
@@ -304,10 +305,10 @@ def plot_residuals(y_true, y_pred, path: Path) -> Path:
     fig, ax = plt.subplots(figsize=(6, 4))
     ax.scatter(y_pred, residuals, s=6, alpha=0.4)
     ax.axhline(0, color="#1F2421", lw=1, ls="--")
-    ax.set_xlabel("Tahmin (t/ha)")
-    ax.set_ylabel("Hata = gerçek − tahmin")
-    ax.set_title("Hata (residual) grafiği")
-    return _save(fig, path)
+    ax.set_xlabel("Tahmin edilen verim (t/ha)")
+    ax.set_ylabel("Hata: gerçek − tahmin (t/ha)")
+    ax.set_title("Hatalar (artıklar)")
+    return save_figure(fig, path)
 
 
 def plot_feature_importance(model, path: Path, top: int = 15) -> Path:
@@ -320,14 +321,14 @@ def plot_feature_importance(model, path: Path, top: int = 15) -> Path:
     imp = pd.Series(pipe.named_steps["model"].feature_importances_, index=names)
     grouped = imp.groupby([_feature_group(n) for n in names]).sum().sort_values()
     single = imp.nlargest(top)[::-1].rename(index=feature_display_name)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5), gridspec_kw={"width_ratios": [1, 1.3]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 5), gridspec_kw={"width_ratios": [1, 1.3]})
     grouped.plot.barh(ax=ax1)
     ax1.set_title("Ham özniteliğe göre toplam önem")
     single.plot.barh(ax=ax2)
     ax2.set_title(f"En önemli {top} kolon")
     for ax in (ax1, ax2):
         ax.set_xlabel("Önem (toplam 1)")
-    return _save(fig, path)
+    return save_figure(fig, path)
 
 
 def plot_validation_curve(name: str, param: str, values, X, y, path: Path, n_clusters: int = N_CLUSTERS) -> Path:
@@ -344,19 +345,67 @@ def plot_validation_curve(name: str, param: str, values, X, y, path: Path, n_clu
     ax.set_ylabel("RMSE (t/ha)")
     ax.set_title(f"Doğrulama eğrisi: {MODEL_LABELS.get(name, name)}")
     ax.legend()
-    return _save(fig, path)
+    return save_figure(fig, path)
+
+
+_SPLIT = re.compile(r"^f(\d+) <= (\S+)$")  # plot_tree'nin bölme satırı (öznitelik adları f0, f1, ...)
+
+
+def _split_label(name: str, threshold: float, scaler) -> str:
+    """Bölme koşulunu okunur yazar: sayısal eşik ham birime geri çevrilir, one-hot '≤ 0,5' → 'Ürün ≠ Patates'."""
+    block, _, col = name.partition("__")
+    if block != "num":  # one-hot kolonda ≤ 0,5 (sol dal) "bu kategori değil" demektir
+        group, _, value = feature_display_name(name).partition(": ")
+        return f"{group} ≠ {value}"
+    j = NUM_COLS.index(col)
+    raw = threshold * scaler.scale_[j] + scaler.mean_[j] if scaler is not None else threshold  # ölçekleme geri
+    if col in SKEWED_COLS:
+        raw = float(np.expm1(raw))  # log1p geri
+    decimals = 1 if col == "Year" else (0 if abs(raw) >= 100 else 1 if abs(raw) >= 10 else 2)
+    return f"{COLUMN_LABELS.get(col, col)} ≤ {tr_number(raw, decimals)}"
 
 
 def plot_shallow_tree(train: pd.DataFrame, path: Path, n_clusters: int = N_CLUSTERS) -> Path:
-    """Yorumlanabilirlik için max_depth=3 karar ağacı görselleştirmesi."""
+    """Yorumlanabilirlik için max_depth=3 karar ağacı görselleştirmesi.
+
+    Kutular Türkçe ve ham birimlerle yazılır: bölme koşulu (ölçekleme ve log geri alınmış), kayıt sayısı ve o
+    düğümün tahmini. Model log(1 + verim) öğrendiği için tahmin expm1 ile t/ha'ya çevrilir. Sol dal = koşul doğru.
+    """
     model = make_pipeline("tree", n_clusters=n_clusters).set_params(**{M + "max_depth": 3})
     model.fit(train[FEATURES], train[TARGET])
     pipe = model.regressor_
-    names = pipe.named_steps["prep"].named_steps["columns"].get_feature_names_out()
-    fig, ax = plt.subplots(figsize=(18, 8))
-    plot_tree(pipe.named_steps["model"], feature_names=list(names), filled=True, rounded=True, ax=ax, fontsize=8)
-    ax.set_title("Karar ağacı (derinlik 3) — değerler log(1+verim) cinsinden")
-    return _save(fig, path)
+    columns = pipe.named_steps["prep"].named_steps["columns"]
+    names = list(columns.get_feature_names_out())
+    scaler = columns.named_transformers_["num"].named_steps.get("scale")
+    tree = pipe.named_steps["model"]
+    fig, ax = plt.subplots(figsize=(9.5, 5))
+    plot_tree(tree, feature_names=[f"f{i}" for i in range(len(names))], filled=True, rounded=True,
+              impurity=False, precision=6, ax=ax, fontsize=9)
+    values = tree.tree_.value.ravel()
+    shade = plt.Normalize(values.min(), values.max())
+    cmap = LinearSegmentedColormap.from_list("verim", ["#FFFFFF", "#8AA68F"])  # açık → adaçayı yeşili
+    for text in ax.texts:
+        raw = text.get_text().strip()
+        if raw in ("True", "False"):  # kökten çıkan dalların etiketi
+            text.set_text({"True": "Evet", "False": "Hayır"}[raw])
+            continue
+        lines = []
+        for line in raw.split("\n"):
+            key, _, val = line.partition(" = ")
+            if key == "samples":
+                lines.append(f"{tr_number(float(val), 0)} kayıt")
+            elif key == "value":
+                log_value = float(val.strip("[]"))
+                lines.append(f"{tr_number(float(np.expm1(log_value)), 2)} t/ha")
+                if text.get_bbox_patch() is not None:
+                    text.get_bbox_patch().set_facecolor(cmap(shade(log_value)))
+            elif match := _SPLIT.match(line):
+                lines.append(_split_label(names[int(match[1])], float(match[2]), scaler))
+            else:
+                lines.append(line)
+        text.set_text("\n".join(lines))
+    ax.set_title("Karar ağacı (derinlik 3): bölme koşulu, kayıt sayısı, tahmin")
+    return save_figure(fig, path)
 
 
 EXTRAPOLATION_GRID = {  # her öznitelik için eğitim aralığının iki yanına taşan değerler
@@ -385,8 +434,13 @@ def extrapolation_curves(models: dict, base: pd.Series, train_ranges: dict, grid
 
 def plot_extrapolation(curves: dict, train_ranges: dict, path: Path, title: str | None = None,
                        base: pd.Series | None = None) -> Path:
-    fig, axes = plt.subplots(1, len(curves), figsize=(5 * len(curves), 4.2), sharey=True)
-    for ax, (col, out) in zip(np.atleast_1d(axes), curves.items()):
+    """Her öznitelik için bir panel, iki sütunlu ızgarada; ortak açıklama boş kalan hücrede (raporda okunur boyut)."""
+    n = len(curves)
+    ncols = min(n, 2)
+    nrows = -(-n // ncols)  # yukarı yuvarlama
+    fig, axes = plt.subplots(nrows, ncols, figsize=(4.6 * ncols, 3.6 * nrows), sharey=True, squeeze=False)
+    flat = axes.ravel()
+    for ax, (col, out) in zip(flat, curves.items()):
         for name in out.columns.drop("value"):
             ax.plot(out["value"], out[name], label=MODEL_LABELS.get(name, name), lw=1.6)
         lo, hi = train_ranges[col]
@@ -396,14 +450,20 @@ def plot_extrapolation(curves: dict, train_ranges: dict, path: Path, title: str 
         if col == "pesticides_tonnes":
             ax.set_xscale("log")
         ax.set_xlabel(COLUMN_LABELS.get(col, col))
-    np.atleast_1d(axes)[0].set_ylabel("Tahmini verim (t/ha)")
-    handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=len(labels), fontsize=8, frameon=False)
-    fig.suptitle(title or "Eğitim aralığı dışında model davranışı", fontweight="bold")
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-    return Path(path)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Tahmin edilen verim (t/ha)")
+    handles, labels = flat[0].get_legend_handles_labels()
+    rect = None
+    if n < len(flat):  # boş hücre açıklamaya ayrılır
+        for ax in flat[n:]:
+            ax.axis("off")
+        flat[n].legend(handles, labels, loc="center", frameon=False)
+    else:
+        fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 4), frameon=False)
+        rect = (0, 0.08, 1, 1)
+    suptitle = title or "Eğitim aralığı dışında model davranışı"
+    fig.suptitle(wrap_text(suptitle, fig.get_figwidth() * 0.95, fontsize=12), fontweight="bold", fontsize=12)
+    return save_figure(fig, path, rect=rect)
 
 
 # ---------------------------------------------------------------- rapor

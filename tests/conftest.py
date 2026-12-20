@@ -36,3 +36,12 @@ def _make_toy_df() -> pd.DataFrame:
 @pytest.fixture
 def toy_df() -> pd.DataFrame:
     return _make_toy_df()
+
+
+def png_border(path, px: int = 2) -> np.ndarray:
+    """PNG'nin dış çerçevesindeki pikseller (RGB, 0–1). Hepsi beyazsa kenarda kesilmiş yazı/çizgi yoktur."""
+    import matplotlib.image as mpimg
+
+    rgb = mpimg.imread(path)[..., :3]
+    return np.concatenate([rgb[:px].reshape(-1, 3), rgb[-px:].reshape(-1, 3),
+                           rgb[:, :px].reshape(-1, 3), rgb[:, -px:].reshape(-1, 3)])

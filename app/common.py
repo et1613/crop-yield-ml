@@ -46,22 +46,29 @@ def country_item_selectors(df, key: str, item_label_text: str = "Ürün"):
     """Ülke ve ürün seçimi. Ürün listesi seçilen ülkenin verisiyle sınırlıdır; ürünler Türkçe adıyla görünür."""
     countries = sorted(df["Area"].unique())
     col1, col2 = st.columns(2)
-    country = col1.selectbox("Ülke", countries, index=countries.index(default_country(df)), key=f"{key}_country")
+    # placeholder: yazarak arama sırasında görünen İngilizce varsayılan ("Choose an option") yerine
+    country = col1.selectbox("Ülke", countries, index=countries.index(default_country(df)), key=f"{key}_country",
+                             placeholder="Ülke seçin")
     items = items_by_turkish_name(items_for_country(df, country))
-    item = col2.selectbox(item_label_text, items, key=f"{key}_item", format_func=item_label)
+    item = col2.selectbox(item_label_text, items, key=f"{key}_item", format_func=item_label, placeholder="Ürün seçin")
     if note := country_fallback_note(df):
         st.caption(note)
     return country, item
 
 
 def model_selector(models: dict, report: dict, key: str, default: str | None = None):
-    """Tahmin modeli seçimi; varsayılan verilen default (yoksa CV ile seçilen en iyi model), "önerilen" diye işaretli."""
+    """Tahmin modeli seçimi. Varsayılan verilen default (yoksa CV ile seçilen en iyi model) "önerilen" diye,
+    çapraz doğrulamayla seçilen genel en iyi model (metrics.json best_model) ayrıca işaretlenir."""
     names = list(models)
     chosen = default or report["best_model"]
-    name = st.selectbox(
-        "Tahmin modeli", names, index=names.index(chosen), key=f"{key}_model",
-        format_func=lambda n: MODEL_LABELS[n] + (" · önerilen" if n == chosen else ""),
-    )
+
+    def label(name: str) -> str:
+        tags = (["önerilen"] if name == chosen else []) + \
+               (["çapraz doğrulamada en iyi"] if name == report.get("best_model") else [])
+        return MODEL_LABELS[name] + "".join(f" · {tag}" for tag in tags)
+
+    name = st.selectbox("Tahmin modeli", names, index=names.index(chosen), key=f"{key}_model", format_func=label,
+                        placeholder="Model seçin")
     return name, models[name]
 
 

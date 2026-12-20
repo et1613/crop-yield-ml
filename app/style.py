@@ -56,7 +56,8 @@ h1 {{ font-size: 2rem !important; font-weight: 700 !important; letter-spacing: -
 .hero-value {{ font-size: 3rem; font-weight: 700; color: {ACCENT}; letter-spacing: -0.03em; line-height: 1.1; }}
 .hero-value span {{ font-size: 1.25rem; font-weight: 500; color: {MUTED}; letter-spacing: 0; margin-left: 0.25rem; }}
 .hero-note {{ color: {INK}; font-size: 0.95rem; line-height: 1.55; margin: 0.8rem 0 0 0; }}
-.hero-meta {{ color: {MUTED}; font-size: 0.86rem !important; margin: 0.35rem 0 0 0; }}
+/* Streamlit son markdown öğesine −1rem alt boşluk veriyor; padding kart içi boşluğu korur */
+.hero-meta {{ color: {MUTED}; font-size: 0.86rem !important; margin: 0.35rem 0 0 0; padding-bottom: 1rem; }}
 .pill {{ display: inline-block; font-size: 0.85rem; font-weight: 600; padding: 0.18rem 0.65rem;
          border-radius: 999px; margin-top: 0.55rem; }}
 .pill.up {{ background: {SAGE_SOFT}; color: {ACCENT}; }}
@@ -64,7 +65,7 @@ h1 {{ font-size: 2rem !important; font-weight: 700 !important; letter-spacing: -
 .pill.flat {{ background: #EEF0EC; color: {MUTED}; }}
 
 /* Küçük değer kutuları */
-.stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0.2rem 0 1rem 0; }}
+.stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; margin: 0.2rem 0 1rem 0; }}
 .stat {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 12px; padding: 0.85rem 1rem;
          box-shadow: 0 1px 2px rgba(30, 40, 32, 0.04); }}
 .stat .k {{ font-size: 0.84rem; color: {MUTED}; }}

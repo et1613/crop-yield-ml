@@ -175,7 +175,8 @@ def test_cluster_ablation_same_split_and_deterministic(trained):
 def test_turkish_display_names():
     from src.evaluate import feature_display_name
 
-    assert feature_display_name("cat__Item_Potatoes") == "Ürün: Potatoes"
+    assert feature_display_name("cat__Item_Potatoes") == "Ürün: Patates"  # ürünler uygulamadaki Türkçe adıyla
+    assert feature_display_name("cat__Item_Teff") == "Ürün: Teff"  # çevirisi olmayan ad olduğu gibi kalır
     assert feature_display_name("cat__Area_Turkey") == "Ülke: Turkey"
     assert feature_display_name("cat__iklim_kumesi_K2") == "İklim kümesi: K2"
     assert feature_display_name("num__avg_temp") == "Ortalama sıcaklık (°C)"
@@ -206,6 +207,61 @@ def test_plots_write_png_with_turkish_labels(trained, tmp_path):
     assert plot_validation_curve("knn", "n_neighbors", [1, 2], train[FEATURES], train[TARGET],
                                  tmp_path / "val.png", n_clusters=2).exists()
 
+
+
+def _capture_figures(monkeypatch):
+    """Grafik fonksiyonlarının kaydettiği Figure nesnelerini yakalar (kaydetme yine gerçekten yapılır)."""
+    import src.evaluate as ev
+
+    figures, real = [], ev.save_figure
+
+    def spy(fig, path, **kwargs):
+        figures.append(fig)
+        return real(fig, path, **kwargs)
+
+    monkeypatch.setattr(ev, "save_figure", spy)
+    return figures
+
+
+def _figure_texts(fig) -> list[str]:
+    return [t.get_text() for ax in fig.axes for t in ax.texts] + [t.get_text() for t in fig.texts]
+
+
+def test_shallow_tree_figure_uses_readable_turkish_labels(trained, tmp_path, monkeypatch):
+    """Ağaç görselinde ham sklearn adları (cat__, num__, squared_error, samples, value) yok; tahmin t/ha cinsinden."""
+    from src.evaluate import plot_shallow_tree
+
+    figures = _capture_figures(monkeypatch)
+    _, train, _, _ = trained
+    plot_shallow_tree(train, tmp_path / "tree.png", n_clusters=2)
+    text = "\n".join(_figure_texts(figures[0]))
+    for raw in ("cat__", "num__", "squared_error", "samples", "value", "True", "False"):
+        assert raw not in text, raw
+    assert "t/ha" in text and "kayıt" in text
+    assert "≤" in text or "≠" in text  # bölme koşulları okunur biçimde
+
+
+def test_model_comparison_bar_labels_use_decimal_comma(trained, tmp_path, monkeypatch):
+    from src.evaluate import plot_model_comparison
+
+    figures = _capture_figures(monkeypatch)
+    _, _, test, results = trained
+    plot_model_comparison(compare_models(results, test[FEATURES], test[TARGET]), tmp_path / "cmp.png")
+    labels = [t for t in _figure_texts(figures[0]) if t]
+    assert labels and all("," in t and "." not in t for t in labels), labels
+
+
+def test_pred_vs_actual_long_title_is_not_clipped(tmp_path):
+    """Notebook'taki uzun başlık (model adı + test yılları) 5 inçlik grafikte kesilmeden görünür."""
+    from src.evaluate import plot_pred_vs_actual
+    from tests.conftest import png_border
+
+    import numpy as np
+
+    y = np.linspace(0.1, 60, 300)
+    path = plot_pred_vs_actual(y, y * 1.1, tmp_path / "pva.png",
+                               title="Tahmin ve gerçek (Polinom Regresyon + Ridge, test 2010–2013)")
+    assert (png_border(path) > 0.98).all()
 
 # --- Dürüst değerlendirme: naif karşılaştırma, belirsizlik, ufuk, yeni ülkeler, permütasyon önemi ---------------
 import numpy as np  # noqa: E402

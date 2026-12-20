@@ -11,7 +11,7 @@ import streamlit as st
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
 from app.style import ACCENT, NEUTRAL, SLATE, card, pill, setup_page, sidebar_scope, tech_label, tr_axis
 from app.utils import (MODEL_LABELS, default_inputs, extrapolation_details, extrapolation_flags, format_tr,
-                       interactive_model_name, item_label, predict_yield)
+                       history_note, history_status, interactive_model_name, item_label, predict_yield, tr_suffix)
 
 setup_page("Ürün Verimi Tahmini", "Ürün verimi tahmini",
            "Ülkeyi, ürünü ve koşulları seçin; hektar başına beklenen verimi geçmiş verilerle karşılaştırarak görün.")
@@ -49,6 +49,12 @@ with left:
         why = ("sıcaklık, yağış ve pestisit değişikliklerine tepki verir ve hiç görülmemiş ülkelerde en iyi sonucu "
                "veren modeldir." if default_model == "random_forest"
                else "sıcaklık, yağış ve pestisit değişikliklerine tepki veren modeldir.")
+        best = report["best_model"]
+        boot = {b["model"]: b for b in report.get("bootstrap", [])}
+        if best != default_model:
+            same = default_model in boot and boot[default_model]["ci_low"] <= 0 <= boot[default_model]["ci_high"]
+            why += (f" Çapraz doğrulamada genel en iyi model {MODEL_LABELS[best]}"
+                    + ("; ikisinin testteki farkı anlamlı değil." if same else "."))
         st.caption(f"Varsayılan {MODEL_LABELS[default_model]}: {why}")
         if model_name == "knn":
             st.caption("KNN aynı ülke ve ürünün son yıllarını tekrarlar: geçmiş yıllarda biraz daha isabetlidir, "
@@ -64,6 +70,19 @@ last_value = history["yield_t_ha"].iloc[-1]
 diff = pred - mean_yield
 pct = diff / mean_yield * 100 if mean_yield > 0 else None
 crop = item_label(item)
+year_max = int(report["train_ranges"]["Year"][1])
+y0, y1 = report["test_years"]
+status = history_status(df, country, item, train_end=year_max)
+# Belirsizlik ipucu: modelin bu tür durumlardaki ortalama sapması (metrics.json)
+tuned = {m["model"]: m for m in report["models"] if m["variant"] == "tuned"}
+unseen = {u["model"]: u for u in report.get("unseen_country", [])}
+if status["level"] == "new_country" and model_name in unseen and model_name in tuned:
+    typical = (f"Hiç görülmemiş ülkelerde bu model ortalama {format_tr(unseen[model_name]['mae'], 2)} t/ha sapıyor "
+               f"(bilinen ülkelerde {format_tr(tuned[model_name]['mae'], 2)} t/ha).")
+elif model_name in tuned:
+    typical = f"Bu model {y0}–{y1} testinde ortalama {format_tr(tuned[model_name]['mae'], 2)} t/ha sapıyor."
+else:
+    typical = ""
 
 with right:
     with card("sonuc"):
@@ -76,15 +95,17 @@ with right:
             sentence = (f"Bu tahmin, {country} / {crop} için {first_year}–{last_year} ortalamasından "
                         f"({format_tr(mean_yield, 2)} t/ha) %{format_tr(abs(pct), 0)} daha {word}.")
         st.markdown(
-            f'<div class="hero-label">Tahmini verim · {country}, {crop}, {inputs["Year"]}</div>'
+            f'<div class="hero-label">Tahmin edilen verim · {country}, {crop}, {inputs["Year"]}</div>'
             f'<div class="hero-value">{format_tr(pred, 2)}<span>t/ha</span></div>{badge}'
             f'<p class="hero-note">{sentence}</p>'
             f'<p class="hero-meta">Son gerçek değer: {format_tr(last_value, 2)} t/ha ({last_year}) · '
-            "t/ha = hektar başına ton</p>",
+            f"t/ha = hektar başına ton<br>{typical}</p>",
             unsafe_allow_html=True)
 
+    if note := history_note(status, country, crop):  # sapma sayıları sonuç kartında, burada tekrarlanmaz
+        (st.info if status["level"] == "short" else st.warning)(note)
+
     flags = extrapolation_flags(inputs, report["train_ranges"])
-    year_max = int(report["train_ranges"]["Year"][1])
     if "Year" in flags and inputs["Year"] > year_max:
         # Eğitim sonrası yılları tahmin etmek projenin amacı (test dönemi 2010–2013); ayrı ve yumuşak not
         flags.remove("Year")
@@ -92,11 +113,11 @@ with right:
         if inputs["Year"] > int(df["Year"].max()):
             if model_name in ("knn", "tree", "random_forest"):
                 # Ağaçlar ve KNN eğitim aralığı dışına ekstrapolasyon yapamaz: 2009 sonrası tüm yıllar aynı sonucu verir
-                st.info(f"Model {year_max}'a kadarki verilerle öğrendi ve sonraki yılları birbirinden ayırt etmez: "
+                st.info(f"Model {tr_suffix(year_max, 'dative')} kadarki verilerle öğrendi ve sonraki yılları birbirinden ayırt etmez: "
                         f"{year_max} sonrasındaki her yıl için aynı tahmini verir. Yılın etkisini görmek için "
                         "Gelişmiş bölümünden Lineer Regresyon'u seçebilirsiniz.")
             else:
-                st.info(f"Model {year_max}'a kadarki eğilimi ileriye uzatır; yıl uzaklaştıkça tahmin belirsizleşir.")
+                st.info(f"Model {tr_suffix(year_max, 'dative')} kadarki eğilimi ileriye uzatır; yıl uzaklaştıkça tahmin belirsizleşir.")
     if flags:
         details = "\n".join(f"- {line}" for line in extrapolation_details(inputs, report["train_ranges"], flags))
         st.warning("**Bazı değerler geçmiş verinin dışında**\n\n" + details +
@@ -121,13 +142,20 @@ with right:
         st.altair_chart((avg + line + dot).properties(height=280), width="stretch")
 
 with st.expander("Teknik detaylar"):
-    tuned = {m["model"]: m for m in report["models"] if m["variant"] == "tuned"}
-    y0, y1 = report["test_years"]
     tech_label("Model ve doğruluk")
     if model_name in tuned:
         m = tuned[model_name]
         st.markdown(f"Seçilen model **{MODEL_LABELS[model_name]}**. {y0}–{y1} test yıllarında tahminler gerçek "
                     f"verimden ortalama **{format_tr(m['mae'], 2)} t/ha** saptı (R² {format_tr(m['r2'], 3)}).")
+    best = report["best_model"]
+    if best != default_model and best in tuned:
+        reason = "koşul değişikliklerine tepki verir"
+        if default_model in unseen and best in unseen and unseen[default_model]["mae"] < unseen[best]["mae"]:
+            reason += " ve hiç görülmemiş ülkelerde daha isabetlidir"
+        st.markdown(f"Genel en iyi model, eğitim yıllarındaki çapraz doğrulama hatasına (CV RMSE) göre seçilir: "
+                    f"**{MODEL_LABELS[best]}** (test sapması {format_tr(tuned[best]['mae'], 2)} t/ha). Uygulama "
+                    f"varsayılan olarak {MODEL_LABELS[default_model]} kullanır, çünkü {reason} (Model karşılaştırma "
+                    "sayfası).")
     naive = {b["baseline"]: b for b in report.get("baselines", [])}
     if "persistence" in naive:
         st.markdown(f"Karşılaştırma için: her ülke-ürünün son verimini aynen tekrarlamak (naif tahmin) ortalama "
@@ -136,7 +164,7 @@ with st.expander("Teknik detaylar"):
     st.markdown(f"Modeller {int(report['train_ranges']['Year'][0])}–{y0 - 1} verisiyle eğitildi ve hiç görmedikleri "
                 f"{y0}–{y1} yıllarında sınandı. Ayrıntılar Model karşılaştırma sayfasında.")
     tech_label("Yıl etkisi")
-    st.markdown(f"Karar ağacı, Random Forest ve KNN eğitim yıllarının ({year_max}'a kadar) ötesine eğilim uzatmaz; "
+    st.markdown(f"Karar ağacı, Random Forest ve KNN eğitim yıllarının ({tr_suffix(year_max, 'dative')} kadar) ötesine eğilim uzatmaz; "
                 f"{year_max} sonrasındaki tüm yıllar için aynı tahmini verir. Lineer ve polinom model eğilimi uzatır.")
     tech_label("Uç değer kontrolü")
     st.markdown("Girilen sayılar eğitim verisindeki en küçük ve en büyük değerlerle karşılaştırılır; dışında "

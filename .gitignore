@@ -7,7 +7,17 @@ __pycache__/
 .pytest_cache/
 *.zip
 .superpowers/
+# Office kilit dosyaları (rapor.docx Word'de açıkken ~$rapor.docx oluşur) ve işletim sistemi dosyaları
+~$*
+Thumbs.db
+desktop.ini
+# Büyük ikili dosyalar: eğitilmiş model dosyaları (.joblib) bilerek repoda; tests/test_artifacts.py izlenen her dosyanın < 50 MB olduğunu denetler
+*.pkl
+*.parquet
 # gizli bilgiler asla repoya girmez
 kaggle.json
 .env
 .streamlit/secrets.toml
+# kişisel notlar: yerelde kalır, repoya girmez (rapor reports/rapor.docx olarak repoda)
+reports/rapor.md
+CALISMA_NOTLARI.md

@@ -12,8 +12,8 @@ import streamlit as st
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
 from app.style import ACCENT, AMBER, INK, MUTED, card, footnote, pill, setup_page, sidebar_scope, stat, stats, \
     takeaway, tech_label, tr_axis
-from app.utils import (MODEL_LABELS, default_inputs, format_tr, item_label, interactive_model_name, scenario_curve,
-                       scenario_summary, signed_pct)
+from app.utils import (MODEL_LABELS, default_inputs, format_tr, history_note, history_status, item_label,
+                       interactive_model_name, scenario_curve, scenario_summary, signed_pct)
 
 setup_page("İklim Senaryosu", "İklim senaryosu",
            "Hava ısınır ya da soğursa verim nasıl değişir? Diğer koşullar aynı kalırken sıcaklığı değiştirip görün.")
@@ -35,12 +35,16 @@ def deg(x: float) -> str:
 
 with card("ayarlar", "Senaryo"):
     country, item = country_item_selectors(df, "senaryo")
-    lo, hi = st.slider("Sıcaklık değişimi", -3.0, 5.0, (-1.0, 3.0), step=0.25, format="%+.2f °C",
-                       help="Bugünkü ortalama sıcaklığa eklenecek en düşük ve en yüksek değişim.")
+    # select_slider: etiketler Türkçe ondalıkla (+0,25 °C); st.slider biçimi her zaman nokta kullanır
+    steps = [round(float(x), 2) for x in np.arange(-3.0, 5.001, 0.25)]
+    lo, hi = st.select_slider("Sıcaklık değişimi", options=steps, value=(-1.0, 3.0), format_func=deg,
+                              help="Bugünkü ortalama sıcaklığa eklenecek en düşük ve en yüksek değişim.")
 with st.expander("Gelişmiş: Model seçimi"):
     model_name, model = model_selector(models, report, "senaryo", default=interactive_model_name(models))
     st.caption(f"Varsayılan {MODEL_LABELS[interactive_model_name(models)]}: sıcaklık değişimine tepki veren en "
-               "isabetli model. KNN geçmiş yılları tekrarladığı için burada düz bir çizgi verir.")
+               f"isabetli model. Çapraz doğrulamada genel en iyi model {MODEL_LABELS[report['best_model']]}"
+               + (", ama geçmiş yılları tekrarladığı için burada düz bir çizgi verir." if report["best_model"] == "knn"
+                  else "."))
 sidebar_scope(df, MODEL_LABELS[model_name])
 
 if model_name == "knn":
@@ -60,13 +64,16 @@ t_min, t_max = report["train_ranges"]["avg_temp"]
 
 # Tek cümlelik özet: aralığın üst ucundaki değişim
 if end_pct is None or abs(end_pct) < 0.5:
-    message = (f"{country} / {crop} için sıcaklık {deg(hi)} değişse de tahmini verim neredeyse aynı kalıyor "
+    message = (f"{country} / {crop} için sıcaklık {deg(hi)} değişse de tahmin edilen verim neredeyse aynı kalıyor "
                f"(yaklaşık {format_tr(now, 2)} t/ha).")
 else:
     verb = "artıyor" if end_pct > 0 else "düşüyor"
-    message = (f"{country} / {crop} için sıcaklık {deg(hi)} değişirse tahmini verim "
+    message = (f"{country} / {crop} için sıcaklık {deg(hi)} değişirse tahmin edilen verim "
                f"<b>%{format_tr(abs(end_pct), 0)} {verb}</b> ({format_tr(now, 2)} → {format_tr(end, 2)} t/ha).")
 takeaway(message)
+status = history_status(df, country, item, train_end=int(report["train_ranges"]["Year"][1]))
+if note := history_note(status, country, crop, report, model_name):
+    (st.info if status["level"] == "short" else st.warning)(note)
 
 best_box = stat(f"En yüksek tahmin ({deg(summary['best_delta'])})", format_tr(summary["best_yield"], 2), "t/ha",
                 pill(f"{signed_pct(summary['best_pct'], 0)} bugüne göre", summary["best_pct"])
@@ -78,11 +85,11 @@ stats(
     best_box,
 )
 
-with card("grafik", "Sıcaklık değişimine göre tahmini verim",
+with card("grafik", "Sıcaklık değişimine göre tahmin edilen verim",
           "Kesikli çizgi bugünkü sıcaklığı, kehribar alan geçmiş veride görülmemiş sıcaklıkları gösterir."):
     x = alt.X("delta_temp:Q", title="Bugüne göre sıcaklık değişimi (°C)",
               scale=alt.Scale(domain=[lo, hi], nice=False), axis=tr_axis(tickCount=8))
-    y = alt.Y("yield_t_ha:Q", title="Tahmini verim (t/ha)", axis=tr_axis(tickCount=5))
+    y = alt.Y("yield_t_ha:Q", title="Tahmin edilen verim (t/ha)", axis=tr_axis(tickCount=5))
     layers = []
     zones = []
     if base["avg_temp"] + hi > t_max:
@@ -111,8 +118,17 @@ if zones:
     st.warning(f"Kehribar alandaki sıcaklıklar geçmiş verinin dışında ({format_tr(t_min, 1)}–{format_tr(t_max, 1)} °C). "
                "Buradaki değerler bir uzatmadır (ekstrapolasyon); temkinli okuyun.")
 
+# Senaryo farklarını okumak için eşik: modelin bu durumdaki ortalama sapması (yeni ülkede çok daha büyük)
+tuned = {m["model"]: m for m in report["models"] if m["variant"] == "tuned"}
+unseen = {u["model"]: u for u in report.get("unseen_country", [])}
+if status["level"] == "new_country" and model_name in unseen:
+    where, mae = "hiç görülmemiş ülkelerde", unseen[model_name]["mae"]
+else:
+    where, mae = f"{report['test_years'][0]}–{report['test_years'][1]} testinde", tuned.get(model_name, {}).get("mae")
+error_note = (f" Bu modelin tahminleri {where} ortalama {format_tr(mae, 2)} t/ha saptı; senaryolar arasındaki bundan "
+              "küçük farkları kesin bir sonuç saymayın." if mae is not None else "")
 footnote(f"Yıl ({base['Year']}), yağış ve pestisit son yıl değerlerinde sabit tutuldu. Model geçmişteki sıcaklık–verim "
-         "ilişkisini öğrenir; bir iklim modeli değildir, sonuçlar neden-sonuç anlamına gelmez.")
+         "ilişkisini öğrenir; bir iklim modeli değildir, sonuçlar neden-sonuç anlamına gelmez." + error_note)
 
 with st.expander("Teknik detaylar"):
     tech_label("Nasıl hesaplanıyor?")
