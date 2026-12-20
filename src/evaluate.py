@@ -44,14 +44,26 @@ def regression_metrics(y_true, y_pred) -> dict:
     }
 
 
-def compare_models(results: dict, X_test, y_test) -> pd.DataFrame:
-    """Her modelin varsayılan ve optimize sürümünü test setinde karşılaştırır (RMSE'ye göre sıralı)."""
+def compare_models(results: dict, X_test, y_test, X_train=None, y_train=None) -> pd.DataFrame:
+    """Her modelin varsayılan ve optimize sürümünü test setinde karşılaştırır (RMSE'ye göre sıralı).
+
+    Eğitim verisi de verilirse aynı modelin eğitimdeki R², MAE ve RMSE'si train_* kolonlarına yazılır
+    (aşırı öğrenme kontrolü: eğitim ve test başarısı arasındaki boşluk).
+    """
+    columns = ["model", "variant", "r2", "mae", "rmse", "fit_seconds"]
+    with_train = X_train is not None
+    if with_train:
+        columns += ["train_r2", "train_mae", "train_rmse"]
     rows = []
     for name, res in results.items():
         for variant, seconds_key in [("default", "default_fit_seconds"), ("tuned", "fit_seconds")]:
-            metrics = regression_metrics(y_test, res[variant].predict(X_test))
-            rows.append({"model": name, "variant": variant, **metrics, "fit_seconds": res.get(seconds_key, np.nan)})
-    table = pd.DataFrame(rows, columns=["model", "variant", "r2", "mae", "rmse", "fit_seconds"])
+            model = res[variant]
+            row = {"model": name, "variant": variant, **regression_metrics(y_test, model.predict(X_test)),
+                   "fit_seconds": res.get(seconds_key, np.nan)}
+            if with_train:
+                row |= {f"train_{k}": v for k, v in regression_metrics(y_train, model.predict(X_train)).items()}
+            rows.append(row)
+    table = pd.DataFrame(rows, columns=columns)
     return table.sort_values("rmse").reset_index(drop=True)
 
 
@@ -470,14 +482,16 @@ def plot_extrapolation(curves: dict, train_ranges: dict, path: Path, title: str 
 def write_report(results: dict, train: pd.DataFrame, test: pd.DataFrame, df: pd.DataFrame | None = None,
                  path: Path = REPORTS_DIR / "metrics.json", n_clusters: int = N_CLUSTERS) -> dict:
     """Uygulamanın ve raporun okuyacağı özet metrikleri JSON olarak yazar."""
-    table = compare_models(results, test[FEATURES], test[TARGET])
+    table = compare_models(results, test[FEATURES], test[TARGET], train[FEATURES], train[TARGET])
     models = []
     for row in table.to_dict("records"):
         res, tuned_row = results[row["model"]], row["variant"] == "tuned"
         # Varsayılan satırda "best_params" aranan parametrelerin varsayılan değerleridir (yan yana karşılaştırma)
         params = res["best_params"] if tuned_row else res.get("default_params", {})
-        cv = res["cv_rmse"] if tuned_row else res.get("default_cv_rmse")
-        models.append({**row, "best_params": params, "cv_rmse": cv})
+        prefix = "" if tuned_row else "default_"
+        models.append({**row, "best_params": params, "cv_rmse": res.get(f"{prefix}cv_rmse"),
+                       "cv_rmse_std": res.get(f"{prefix}cv_rmse_std"),
+                       "cv_fold_rmse": res.get(f"{prefix}cv_fold_rmse", [])})
     best = select_best_model(pd.DataFrame(models))  # doğrulama skoruna göre; test seçimde kullanılmaz
 
     y = test[TARGET].to_numpy()

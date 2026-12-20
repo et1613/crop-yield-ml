@@ -160,7 +160,13 @@ def test_main_view_has_no_developer_jargon(page):
     assert not at.exception, at.exception
     tech_ids = {id(m) for e in at.expander if e.label == "Teknik detaylar" for m in e.markdown}
     main_text = " ".join(m.value for m in at.markdown if id(m) not in tech_ids)
-    for word in ("n_neighbors", "regressor__", "log1p", "OneHotEncoder", "metrics.json", ".joblib", "RMSE"):
+    words = ["n_neighbors", "regressor__", "log1p", "OneHotEncoder", "metrics.json", ".joblib"]
+    # Model Karşılaştırma bir değerlendirme sayfası: metrik adları içeriğin kendisi, ama açıklamasıyla birlikte
+    if "Model_Karşılaştırma" in page:
+        assert "RMSE" in main_text and "büyük hataları" in main_text
+    else:
+        words.append("RMSE")
+    for word in words:
         assert word not in main_text, (page, word)
     assert len([e for e in at.expander if e.label == "Teknik detaylar"]) == 1
 
@@ -384,3 +390,65 @@ def test_sidebar_shows_the_same_data_scope_on_every_page(page):
     at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
     assert not at.exception, at.exception
     assert any("101 ülke · 10 ürün" in m.value for m in at.sidebar.markdown)
+
+
+COMPARISON = "app/pages/3_Model_Karşılaştırma.py"
+
+
+def _main_view(at):
+    """Teknik detaylar dışındaki öğeler (ana görünüm)."""
+    tech = [e for e in at.expander if e.label == "Teknik detaylar"]
+    tech_ids = {id(x) for e in tech for x in [*e.dataframe, *e.markdown, *e.get("vega_lite_chart")]}
+    return tech_ids
+
+
+def _dataset_rows(chart) -> list[int]:
+    """Grafiğin her veri kümesindeki satır sayısı (katman başına ayrı)."""
+    import pyarrow as pa
+
+    return [pa.ipc.open_stream(d.data.data).read_all().num_rows for d in chart.proto.datasets]
+
+
+@needs_artifacts
+def test_comparison_page_shows_all_three_metrics_up_front():
+    """R², MAE ve RMSE ana görünümde aynı tabloda; çapraz doğrulama ortalaması ve katlar arası yayılımıyla."""
+    at = AppTest.from_file(str(ROOT / COMPARISON), default_timeout=120).run()
+    assert not at.exception, at.exception
+    tech_ids = _main_view(at)
+    tables = [d.value for d in at.dataframe if id(d) not in tech_ids]
+    full = [t for t in tables if {"R²", "MAE (t/ha)", "RMSE (t/ha)", "CV RMSE"} <= set(t.columns)]
+    assert len(full) == 1
+    assert "±" in " ".join(full[0]["CV RMSE"].astype(str))
+    assert "Naif tahmin" in set(full[0]["Model"])
+
+
+@needs_artifacts
+def test_comparison_page_shows_train_vs_test_overfitting_check():
+    import json
+
+    at = AppTest.from_file(str(ROOT / COMPARISON), default_timeout=120).run()
+    assert not at.exception, at.exception
+    tech_ids = _main_view(at)
+    main_md = " ".join(m.value for m in at.markdown if id(m) not in tech_ids)
+    assert "Aşırı öğrenme" in main_md and "ezber" in main_md
+    charts = [c for c in at.get("vega_lite_chart") if id(c) not in tech_ids]
+    specs = [json.dumps(json.loads(c.proto.spec), ensure_ascii=False) for c in charts]
+    assert any("Eğitim" in s and "Test" in s for s in specs)
+
+
+@needs_artifacts
+def test_comparison_page_plots_predictions_against_actual_test_values():
+    """Tahmin–gerçek grafiği ana görünümde ve test yıllarının bütün satırlarını çizer."""
+    import json
+
+    from src.data import temporal_split
+    from app.common import get_data
+
+    n_test = len(temporal_split(get_data())[1])
+    at = AppTest.from_file(str(ROOT / COMPARISON), default_timeout=120).run()
+    assert not at.exception, at.exception
+    tech_ids = _main_view(at)
+    charts = [c for c in at.get("vega_lite_chart") if id(c) not in tech_ids]
+    scatter = [c for c in charts if "Gerçek verim" in json.dumps(json.loads(c.proto.spec), ensure_ascii=False)]
+    assert len(scatter) == 1
+    assert n_test in _dataset_rows(scatter[0])

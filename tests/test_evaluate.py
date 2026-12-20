@@ -346,3 +346,25 @@ def test_permutation_table_zero_for_ignored_feature(trained):
     assert set(out.index) == set(FEATURES)
     assert out.loc["avg_temp", "mean"] == 0
     assert out.loc["Item", "mean"] > 0
+
+
+def test_compare_models_adds_train_metrics_when_train_is_given(trained):
+    """Aşırı öğrenme kontrolü: aynı modelin eğitim verisindeki başarısı test başarısının yanında."""
+    _, train, test, results = trained
+    table = compare_models(results, test[FEATURES], test[TARGET], train[FEATURES], train[TARGET])
+    assert {"train_r2", "train_mae", "train_rmse"} <= set(table.columns)
+    row = table[(table["model"] == "knn") & (table["variant"] == "tuned")].iloc[0]
+    expected = regression_metrics(train[TARGET], results["knn"]["tuned"].predict(train[FEATURES]))
+    assert row["train_rmse"] == pytest.approx(expected["rmse"])
+    assert row["train_r2"] == pytest.approx(expected["r2"])
+
+
+def test_write_report_records_train_metrics_and_cv_spread(trained, tmp_path):
+    df, train, test, results = trained
+    report = write_report(results, train, test, df=df, path=tmp_path / "m.json", n_clusters=2)
+    for row in report["models"]:
+        assert {"train_r2", "train_mae", "train_rmse", "cv_rmse_std", "cv_fold_rmse"} <= set(row), row["model"]
+        assert len(row["cv_fold_rmse"]) == 5
+        model = results[row["model"]][row["variant"]]
+        assert row["train_rmse"] == pytest.approx(
+            regression_metrics(train[TARGET], model.predict(train[FEATURES]))["rmse"])

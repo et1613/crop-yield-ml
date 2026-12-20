@@ -1,4 +1,6 @@
 """Sayfaların ortak Streamlit parçaları: önbellekli veri/model yükleme ve seçim kutuları."""
+import numpy as np
+import pandas as pd
 import streamlit as st
 
 from app.utils import (MODEL_LABELS, artifacts_signature, country_fallback_note, default_country, item_label,
@@ -20,6 +22,23 @@ def _artifacts(models_dir, report_path, signature):
     signature (dosya adları, boyutları, değişme zamanları) anahtarın parçası: dosyalar değişince yeniden yüklenir.
     """
     return load_artifacts(models_dir, report_path)
+
+
+@st.cache_data(show_spinner=False)
+def test_predictions(name: str, _model) -> pd.DataFrame:
+    """Test yıllarındaki gerçek verim ve modelin tahmini (Model Karşılaştırma'daki tahmin–gerçek grafiği için).
+
+    _model önbellek anahtarına girmez (modeller zaten tek kopya); anahtar model adıdır.
+    """
+    from src.config import TARGET
+    from src.data import temporal_split
+    from src.train import FEATURES
+
+    _, test = temporal_split(get_data())
+    out = test[["Area", "Item", "Year"]].copy()
+    out["actual"] = test[TARGET].to_numpy()
+    out["pred"] = np.clip(_model.predict(test[FEATURES]), 0, None)
+    return out.reset_index(drop=True)
 
 
 def require_data():

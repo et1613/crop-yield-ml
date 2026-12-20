@@ -220,3 +220,16 @@ def test_train_all_records_default_and_tuned_side_by_side(train_df):
         assert res["default_cv_rmse"] > 0
         assert set(res["default_params"]) == set(res["best_params"]), name
     assert results["knn"]["default_params"]["n_neighbors"] == 5  # sklearn varsayılanı
+
+
+def test_train_all_records_cv_fold_spread(train_df):
+    """Her model için 5 katın RMSE'leri ve yayılımı saklanır: en iyi model farkı katlar arası oynamadan büyük mü?"""
+    import numpy as np
+
+    results = train_all(train_df, quick=True, n_clusters=2)
+    for name, res in results.items():
+        for prefix in ("", "default_"):
+            folds = res[f"{prefix}cv_fold_rmse"]
+            assert len(folds) == 5, name
+            assert np.mean(folds) == pytest.approx(res[f"{prefix}cv_rmse"]), name
+            assert res[f"{prefix}cv_rmse_std"] == pytest.approx(np.std(folds)), name

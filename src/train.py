@@ -164,9 +164,12 @@ def train_all(df: pd.DataFrame, quick: bool = False, n_clusters: int = N_CLUSTER
         default = make_pipeline(name, n_clusters=n_clusters).fit(X, y)
         default_seconds = time.perf_counter() - start
         # Varsayılan ayarların CV skoru: optimize sürümle aynı katlarda, adil karşılaştırma için
-        default_cv = -cross_val_score(make_pipeline(name, n_clusters=n_clusters), X, y,
-                                      cv=cv_splitter(), scoring=SCORING, n_jobs=-1).mean()
+        default_folds = -cross_val_score(make_pipeline(name, n_clusters=n_clusters), X, y,
+                                         cv=cv_splitter(), scoring=SCORING, n_jobs=-1)
         search = tune(name, X, y, n_iter=n_iter, quick=quick, n_clusters=n_clusters)
+        # Seçilen ayarın her kattaki RMSE'si: ortalama farkların katlar arası oynamadan büyük olup olmadığı için
+        cv = search.cv_results_
+        best_folds = -np.array([cv[f"split{i}_test_score"][search.best_index_] for i in range(search.n_splits_)])
         default_all = default.get_params()
         results[name] = {
             "default": default,
@@ -174,7 +177,11 @@ def train_all(df: pd.DataFrame, quick: bool = False, n_clusters: int = N_CLUSTER
             "best_params": {k.split("__")[-1]: v for k, v in search.best_params_.items()},
             "default_params": {k.split("__")[-1]: default_all[k] for k in search.best_params_},
             "cv_rmse": float(-search.best_score_),
-            "default_cv_rmse": float(default_cv),
+            "cv_rmse_std": float(np.std(best_folds)),
+            "cv_fold_rmse": [float(v) for v in best_folds],
+            "default_cv_rmse": float(default_folds.mean()),
+            "default_cv_rmse_std": float(np.std(default_folds)),
+            "default_cv_fold_rmse": [float(v) for v in default_folds],
             "fit_seconds": float(search.refit_time_),
             "default_fit_seconds": float(default_seconds),
         }

@@ -9,9 +9,9 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import require_artifacts, require_data
-from app.style import ACCENT, INK, NEUTRAL, SECONDARY, SERIES, card, footnote, setup_page, sidebar_scope, stat, stats, \
-    takeaway, tech_label, tr_axis
+from app.common import require_artifacts, require_data, test_predictions
+from app.style import ACCENT, INK, MUTED, NEUTRAL, SECONDARY, SERIES, card, footnote, setup_page, sidebar_scope, stat, \
+    stats, takeaway, tech_label, tr_axis
 from app.utils import MODEL_LABELS, NAIVE_LABELS, format_params, format_tr, interactive_model_name, item_label
 from src.config import FIGURES_DIR
 
@@ -134,6 +134,119 @@ with right:
                      "sapma (MAE). Naif: ürün ortalaması."),
         })
 
+# --- Değerlendirme ayrıntısı: üç ölçüt, aşırı öğrenme kontrolü, tahmin–gerçek --------------------
+SHORT = {"poly_ridge": "Polinom + Ridge"}  # dar ekranda tablo ve eksen etiketleri için
+
+
+def cv_text(row) -> str:
+    if row.get("cv_rmse") is None or pd.isna(row.get("cv_rmse")):
+        return "—"
+    std = row.get("cv_rmse_std")
+    spread = f" ± {format_tr(std, 2)}" if std is not None and not pd.isna(std) else ""
+    return format_tr(row["cv_rmse"], 2) + spread
+
+
+with card("olcut", f"Üç ölçüt birlikte (test, {y0}–{y1})",
+          "R² modelin verimdeki değişimin ne kadarını açıkladığıdır; 1'e yaklaştıkça iyi. MAE ortalama sapma, "
+          "RMSE ise büyük hataları daha çok cezalandıran sapmadır (ikisi de t/ha, küçük olan iyi). CV RMSE, eğitim "
+          "yıllarındaki 5 katlı çapraz doğrulamanın ortalaması ve katlar arası yayılımıdır (±); en iyi model bu "
+          "ölçüte göre seçildi."):
+    by_rmse = tuned.sort_values("rmse")
+    metrics_df = pd.DataFrame({
+        "Model": [SHORT.get(m, MODEL_LABELS[m]) for m in by_rmse.index],
+        "R²": [format_tr(r["r2"], 3) for _, r in by_rmse.iterrows()],
+        "MAE (t/ha)": [format_tr(r["mae"], 2) for _, r in by_rmse.iterrows()],
+        "RMSE (t/ha)": [format_tr(r["rmse"], 2) for _, r in by_rmse.iterrows()],
+        "CV RMSE": [cv_text(r) for _, r in by_rmse.iterrows()],
+    })
+    if "persistence" in naive:
+        p = naive["persistence"]
+        metrics_df.loc[len(metrics_df)] = ["Naif tahmin", format_tr(p["r2"], 3), format_tr(p["mae"], 2),
+                                           format_tr(p["rmse"], 2), "—"]
+    # Katlar eşleştirilmiş (aynı yıllar): ortalamalar yakın olsa da kat kat karşılaştırma farkın tutarlı olup olmadığını söyler
+    if best != app_model and all(len(tuned.loc[m].get("cv_fold_rmse") or []) == 5 for m in (best, app_model)):
+        wins = sum(a < b for a, b in zip(tuned.loc[best, "cv_fold_rmse"], tuned.loc[app_model, "cv_fold_rmse"]))
+        st.markdown(f'<p class="card-hint">Katlar aynı yılları kullandığı için kat kat karşılaştırılabilir: '
+                    f'{MODEL_LABELS[best]} beş katın {wins} tanesinde {MODEL_LABELS[app_model]} modelinden düşük '
+                    'hata verdi.</p>', unsafe_allow_html=True)
+    # Dar sütunlar: telefonda ilk dört sütun görünür, CV sütunu yana kaydırılarak okunur
+    right_cols = {c: st.column_config.TextColumn(alignment="right", width=w)
+                  for c, w in [("R²", 55), ("MAE (t/ha)", 80), ("RMSE (t/ha)", 85)]}
+    st.dataframe(metrics_df, hide_index=True, width="stretch", column_config={
+        "Model": st.column_config.TextColumn(width=125), **right_cols,
+        "CV RMSE": st.column_config.TextColumn(alignment="right", width=95,
+                                               help="Eğitim yılları içinde 5 kat: ortalama ± standart sapma")})
+
+has_train = "train_rmse" in tuned.columns and tuned["train_rmse"].notna().all()
+if has_train:
+    fit = tuned.sort_values("rmse")
+    memorize = [m for m, r in fit.iterrows() if r["train_rmse"] < 0.25 * r["rmse"]]
+    close = [m for m, r in fit.iterrows() if r["train_rmse"] > 0.75 * r["rmse"]]
+    names = lambda ms: ", ".join(MODEL_LABELS[m] for m in ms)
+    sentences = []
+    if memorize:
+        top = max(fit.loc[memorize, "train_rmse"])
+        sentences.append(f"{names(memorize)} eğitim verisini neredeyse ezberliyor (eğitimde RMSE en fazla "
+                         f"{format_tr(top, 2)} t/ha); testteki hata bunun çok üstünde. Yine de bu modeller testte "
+                         "en iyiler arasında: test yıllarındaki kayıtlar aynı ülke-ürünün eğitimdeki yıllarına çok "
+                         "benzediği için ezber burada işe yarıyor. Hiç görülmemiş ülkelerde bu avantaj kalkar.")
+    if close:
+        sentences.append(f"{names(close)} için iki hata birbirine yakın: ezber yok, ama ikisi de yüksek. Bu, "
+                         "modelin veriyi yeterince açıklayamadığını (yetersiz öğrenme) gösterir.")
+    with card("ezber", "Aşırı öğrenme kontrolü: eğitim ve test hatası",
+              "Aynı modelin eğitim yıllarındaki ve hiç görmediği test yıllarındaki RMSE'si (t/ha). Aradaki boşluk "
+              "ne kadar büyükse model eğitim verisine o kadar özgü öğrenmiş, yani ezberlemiştir."):
+        gap = pd.concat([
+            pd.DataFrame({"Model": [SHORT.get(m, MODEL_LABELS[m]) for m in fit.index], "Veri": "Eğitim",
+                          "rmse": fit["train_rmse"].to_numpy()}),
+            pd.DataFrame({"Model": [SHORT.get(m, MODEL_LABELS[m]) for m in fit.index], "Veri": "Test",
+                          "rmse": fit["rmse"].to_numpy()}),
+        ])
+        gap["Etiket"] = gap["rmse"].map(lambda v: format_tr(v, 2))
+        order = [SHORT.get(m, MODEL_LABELS[m]) for m in fit.index]
+        # Her model için iki çubuk yan yana (yOffset): üstte eğitim, altta test
+        enc = dict(y=alt.Y("Model:N", title=None, sort=order, axis=alt.Axis(labelLimit=200, labelFontSize=12,
+                                                                             labelColor=INK)),
+                   yOffset=alt.YOffset("Veri:N", sort=["Eğitim", "Test"]),
+                   x=alt.X("rmse:Q", title="RMSE (t/ha)", axis=tr_axis(tickCount=5),
+                           scale=alt.Scale(domain=[0, gap["rmse"].max() * 1.2])))
+        bars_gap = alt.Chart(gap).mark_bar(height=12).encode(
+            **enc, color=alt.Color("Veri:N", title=None, sort=["Eğitim", "Test"],
+                                   scale=alt.Scale(domain=["Eğitim", "Test"], range=[NEUTRAL, ACCENT])),
+            tooltip=[alt.Tooltip("Model:N"), alt.Tooltip("Veri:N"), alt.Tooltip("rmse:Q", title="RMSE (t/ha)", format=".3f")])
+        labels_gap = alt.Chart(gap).mark_text(align="left", dx=4, fontSize=11, color=MUTED).encode(**enc, text="Etiket:N")
+        st.altair_chart(alt.layer(bars_gap, labels_gap).properties(height=alt.Step(15)), width="stretch")
+        if sentences:
+            st.markdown(f'<p class="card-hint" style="margin-top:0.6rem">{" ".join(sentences)}</p>',
+                        unsafe_allow_html=True)
+
+with card("dagilim", f"Tahmin ve gerçek değer (test, {y0}–{y1})",
+          "Her nokta bir ülke-ürün-yıl kaydı. Noktalar kesikli köşegene ne kadar yakınsa tahmin o kadar isabetli. "
+          "Eksenler logaritmik: düşük ve yüksek verimli ürünler aynı grafikte okunsun diye."):
+    choices = [m for m in tuned.index if m in models]
+    default_pick = best if best in choices else choices[0]
+    pick = st.selectbox("Model", choices, index=choices.index(default_pick), format_func=MODEL_LABELS.get,
+                        key="cmp_scatter_model")
+    pts = test_predictions(pick, models[pick])
+    pts["Ürün"] = pts["Item"].map(item_label)
+    lo_v = max(min(pts["actual"].min(), pts["pred"].min()), 0.05)
+    hi_v = max(pts["actual"].max(), pts["pred"].max())
+    scale = alt.Scale(type="log", domain=[lo_v, hi_v], nice=False)
+    ticks = [v for v in (0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100) if lo_v <= v <= hi_v]
+    diag = alt.Chart(pd.DataFrame({"v": [lo_v, hi_v]})).mark_line(color=MUTED, strokeDash=[5, 4], strokeWidth=1.2).encode(
+        x=alt.X("v:Q", scale=scale), y=alt.Y("v:Q", scale=scale))
+    dots = alt.Chart(pts).mark_circle(size=18, opacity=0.55).encode(
+        x=alt.X("actual:Q", title="Gerçek verim (t/ha)", scale=scale, axis=tr_axis(values=ticks, grid=True)),
+        y=alt.Y("pred:Q", title="Tahmin (t/ha)", scale=scale, axis=tr_axis(values=ticks)),
+        color=alt.Color("Ürün:N", title=None, scale=alt.Scale(range=SERIES), legend=alt.Legend(columns=4)),
+        tooltip=[alt.Tooltip("Area:N", title="Ülke"), alt.Tooltip("Ürün:N"), alt.Tooltip("Year:Q", title="Yıl"),
+                 alt.Tooltip("actual:Q", title="Gerçek (t/ha)", format=".2f"),
+                 alt.Tooltip("pred:Q", title="Tahmin (t/ha)", format=".2f")])
+    st.altair_chart(alt.layer(diag, dots).properties(height=380), width="stretch")
+    r = tuned.loc[pick]
+    st.markdown(f'<p class="card-hint">{MODEL_LABELS[pick]}: R² {format_tr(r["r2"], 3)} · ortalama sapma '
+                f'{format_tr(r["mae"], 2)} t/ha · {format_tr(len(pts), 0)} kayıt.</p>', unsafe_allow_html=True)
+
 with card("urun", f"Hangi üründe ne kadar sapma? ({MODEL_LABELS[best]}, bilinen ülkeler)",
           "Patates, manyok gibi yüksek verimli yumru ürünlerde sapma doğal olarak daha büyük."):
     per_item = pd.DataFrame(report["per_item"]).assign(Ürün=lambda d: d["Item"].map(item_label),
@@ -154,7 +267,6 @@ footnote(f"Modeller {int(report['train_ranges']['Year'][0])}–{y0 - 1} verisiyl
 
 # --- Teknik detaylar ------------------------------------------------------------------------------
 FIGURES = {
-    "Tahmin ve gerçek": (["pred_vs_actual"], "Noktalar köşegene ne kadar yakınsa tahmin o kadar iyi; yüksek verimlerde dağılma artıyor."),
     "Hatalar": (["residuals"], "Hata, verim büyüdükçe genişliyor (huni şekli). Ortalama hata pozitif: modeller artan trendin gerisinde kalıyor."),
     "Permütasyon önemi": (["permutation_importance"], "Test setinde bir kolon karıştırılınca hatanın ne kadar arttığı. KNN'de sıcaklık, yağış ve pestisitin etkisi sıfıra yakın: tahmini neredeyse yalnızca ülke ve ürün belirliyor. Random Forest koşullara da tepki veriyor; ama yağış ve pestisit ülke düzeyinde olduğu için bu önem kısmen 'hangi ülke' bilgisidir. Yılın önemi sıfır: test yıllarının hepsi eğitimden sonra olduğu için ağaçlar ve KNN onları birbirinden ayırt etmiyor."),
     "Öznitelik önemi": (["feature_importance"], "Random Forest'ın impurity tabanlı önemi (eğitim verisinden). En belirleyici bilgi ürün tipi. Soldaki grafik one-hot kolonları ham özniteliğe göre toplar; impurity önemi sürekli değişkenlere yatkın olduğu için permütasyon önemiyle birlikte okunmalı."),
@@ -176,14 +288,18 @@ with st.expander("Teknik detaylar"):
     tech_label("Tüm metrikler (varsayılan ve optimize, test)")
     full = table.assign(Varyant=table["variant"].map({"default": "Varsayılan", "tuned": "Optimize"}))
     full["cv_rmse"] = pd.to_numeric(full["cv_rmse"], errors="coerce")
+    extra = [c for c in ["cv_rmse_std", "train_r2", "train_rmse"] if c in full.columns]  # eski metrics.json'da yok
     st.dataframe(
-        full.sort_values(["rmse"])[["Model", "Varyant", "r2", "mae", "rmse", "cv_rmse", "fit_seconds"]],
+        full.sort_values(["rmse"])[["Model", "Varyant", "r2", "mae", "rmse", "cv_rmse", *extra, "fit_seconds"]],
         hide_index=True, width="stretch",
         column_config={
             "r2": st.column_config.NumberColumn("R²", format="%.3f"),
             "mae": st.column_config.NumberColumn("MAE (t/ha)", format="%.3f"),
             "rmse": st.column_config.NumberColumn("RMSE (t/ha)", format="%.3f"),
             "cv_rmse": st.column_config.NumberColumn("CV RMSE", format="%.3f", help="Eğitim yılları içinde, 5 kat"),
+            "cv_rmse_std": st.column_config.NumberColumn("CV ±", format="%.3f", help="5 katın RMSE'lerinin standart sapması"),
+            "train_r2": st.column_config.NumberColumn("Eğitim R²", format="%.3f"),
+            "train_rmse": st.column_config.NumberColumn("Eğitim RMSE", format="%.3f"),
             "fit_seconds": st.column_config.NumberColumn("Eğitim süresi (sn)", format="%.1f"),
         })
 
