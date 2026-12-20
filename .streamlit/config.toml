@@ -1,15 +1,22 @@
-# Arayüz teması: yumuşak nötr zemin, beyaz kartlar, orman/adaçayı yeşili vurgu (renkler app/style.py ile aynı)
+# Arayüz teması: açık sıcak zemin, beyaz kartlar, kömür kenar çubuğu, hasat turuncusu vurgu (renkler app/style.py ile aynı)
 [theme]
 base = "light"
-primaryColor = "#2F5D46"
-backgroundColor = "#F4F5F1"
-secondaryBackgroundColor = "#EDF0EA"
-textColor = "#1E2420"
-borderColor = "#E1E5DD"
+primaryColor = "#A86300"
+backgroundColor = "#F7F6F3"
+secondaryBackgroundColor = "#F0EDE8"
+textColor = "#231F20"
+borderColor = "#E6E2DC"
 font = "sans-serif"
 baseRadius = "medium"
 showWidgetBorder = true
-showSidebarBorder = true
+showSidebarBorder = false
+
+[theme.sidebar]
+backgroundColor = "#231F20"
+secondaryBackgroundColor = "#2E292A"
+textColor = "#E9E6E1"
+primaryColor = "#F3A537"
+borderColor = "#3A3536"
 
 [client]
 toolbarMode = "minimal"

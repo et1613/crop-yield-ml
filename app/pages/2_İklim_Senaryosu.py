@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from app.common import country_item_selectors, model_selector, require_artifacts, require_data
-from app.style import ACCENT, AMBER, INK, MUTED, card, footnote, pill, setup_page, sidebar_scope, stat, stats, \
+from app.style import ACCENT, INK, MUTED, NEUTRAL, card, footnote, pill, setup_page, sidebar_scope, stat, stats, \
     takeaway, tech_label, tr_axis
 from app.utils import (MODEL_LABELS, default_inputs, format_tr, history_note, history_status, item_label,
                        interactive_model_name, scenario_curve, scenario_summary)
@@ -100,9 +100,9 @@ if base["avg_temp"] + lo < t_min:
     zones.append({"start": lo, "end": min(hi, t_min - base["avg_temp"])})
 # Açıklama yalnızca grafikte gerçekten çizilen öğelerden söz eder
 shows_today = lo <= 0 <= hi
-hint = {(True, True): "Kesikli çizgi bugünkü sıcaklığı, kehribar alan geçmiş veride görülmemiş sıcaklıkları gösterir.",
+hint = {(True, True): "Kesikli çizgi bugünkü sıcaklığı, gri alan geçmiş veride görülmemiş sıcaklıkları gösterir.",
         (True, False): "Kesikli çizgi bugünkü sıcaklığı gösterir.",
-        (False, True): "Kehribar alan geçmiş veride görülmemiş sıcaklıkları gösterir.",
+        (False, True): "Gri alan geçmiş veride görülmemiş sıcaklıkları gösterir.",
         (False, False): None}[(shows_today, bool(zones))]
 
 with card("grafik", "Sıcaklık değişimine göre tahmin edilen verim", hint):
@@ -112,8 +112,8 @@ with card("grafik", "Sıcaklık değişimine göre tahmin edilen verim", hint):
     layers = []
     if zones:
         zdf = pd.DataFrame(zones).assign(label="Geçmiş veri dışı")
-        layers.append(alt.Chart(zdf).mark_rect(color=AMBER, opacity=0.10).encode(x="start:Q", x2="end:Q"))
-        layers.append(alt.Chart(zdf).mark_text(align="left", baseline="top", dx=6, dy=6, color=AMBER, fontSize=11,
+        layers.append(alt.Chart(zdf).mark_rect(color=NEUTRAL, opacity=0.16).encode(x="start:Q", x2="end:Q"))
+        layers.append(alt.Chart(zdf).mark_text(align="left", baseline="top", dx=6, dy=6, color=MUTED, fontSize=11,
                                                fontWeight=600).encode(x="start:Q", y=alt.value(0), text="label:N"))
     layers.append(alt.Chart(curve).mark_line(color=ACCENT, strokeWidth=2.6, interpolate="step-after"
                                              if model_name in ("tree", "random_forest") else "linear").encode(
@@ -129,7 +129,7 @@ with card("grafik", "Sıcaklık değişimine göre tahmin edilen verim", hint):
     st.altair_chart(alt.layer(*layers).properties(height=330), width="stretch")
 
 if zones:
-    st.warning(f"Kehribar alandaki sıcaklıklar geçmiş verinin dışında ({format_tr(t_min, 1)}–{format_tr(t_max, 1)} °C). "
+    st.warning(f"Gri alandaki sıcaklıklar geçmiş verinin dışında ({format_tr(t_min, 1)}–{format_tr(t_max, 1)} °C). "
                "Buradaki değerler bir uzatmadır (ekstrapolasyon); temkinli okuyun.")
 
 # Özet cümlesi bu uyarıyı zaten söylediyse dipnotta tekrarlanmaz

@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from app.common import require_artifacts, require_data
-from app.style import ACCENT, INK, NEUTRAL, SAGE, SERIES, card, footnote, setup_page, sidebar_scope, stat, stats, \
+from app.style import ACCENT, INK, NEUTRAL, SECONDARY, SERIES, card, footnote, setup_page, sidebar_scope, stat, stats, \
     takeaway, tech_label, tr_axis
 from app.utils import MODEL_LABELS, NAIVE_LABELS, format_params, format_tr, interactive_model_name, item_label
 from src.config import FIGURES_DIR
@@ -94,7 +94,7 @@ bars["Etiket"] = bars["mae"].map(lambda v: format_tr(v, 2))
 
 left, right = st.columns([1, 1.2], gap="large")
 with left:
-    with card("sapma", "Ortalama sapma (t/ha)", hint + " Kısa çubuk daha iyi; koyu yeşil en iyi model, gri naif tahmin."):
+    with card("sapma", "Ortalama sapma (t/ha)", hint + " Kısa çubuk daha iyi; turuncu en iyi model, açık gri naif tahmin."):
         base = alt.Chart(bars).encode(
             y=alt.Y("Ad:N", title=None, sort=list(bars["Ad"]), axis=alt.Axis(labelLimit=230)),
             x=alt.X("mae:Q", title=None, axis=None,  # değerler çubuk uçlarında yazılı; sağda etiket payı
@@ -102,7 +102,7 @@ with left:
         chart = base.mark_bar(height=20).encode(
             color=alt.Color("Durum:N", legend=None,
                             scale=alt.Scale(domain=["En iyi model", "Diğer modeller", "Naif tahmin"],
-                                            range=[ACCENT, SAGE, NEUTRAL])),
+                                            range=[ACCENT, SECONDARY, NEUTRAL])),
             tooltip=[alt.Tooltip("Ad:N", title="Yöntem"), alt.Tooltip("mae:Q", title="Ortalama sapma (t/ha)", format=".2f")],
         ) + base.mark_text(align="left", dx=6, fontSize=12, color=INK).encode(text="Etiket:N")
         st.altair_chart(chart.properties(height=250), width="stretch")

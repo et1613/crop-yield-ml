@@ -8,23 +8,31 @@ from html import escape
 import altair as alt
 import streamlit as st
 
-INK = "#1E2420"          # ana metin
-MUTED = "#5F6861"        # açıklama metni
-PAPER = "#F4F5F1"        # zemin
+# Kömür rengi bloklar + hasat turuncusu vurgu. Parlak turuncu (BRAND) yalnızca koyu zeminde kullanılır;
+# açık zeminde aynı ailenin koyu tonları (ACCENT, PRIMARY) okunabilirlik sınırlarını sağlar.
+CHARCOAL = "#231F20"     # başlık bandı, kenar çubuğu
+CHARCOAL_2 = "#2E292A"   # koyu zeminde ikinci yüzey
+BRAND = "#F3A537"        # hasat turuncusu: koyu zeminde üst etiket, çizgi, seçili menü
+SIDEBAR_TEXT = "#E9E6E1" # koyu zeminde metin
+INK = "#231F20"          # ana metin
+MUTED = "#625C58"        # açıklama metni
+PAPER = "#F7F6F3"        # zemin
 CARD = "#FFFFFF"         # kart zemini
-BORDER = "#E1E5DD"       # ince çerçeve
-GRID = "#ECEFE8"         # grafik ızgarası
-ACCENT = "#2F5D46"       # orman yeşili vurgu
-SAGE = "#78967E"         # adaçayı yeşili (ikincil seri); beyaz zeminde ≥ 3:1
-SAGE_SOFT = "#E6EEE7"    # açık adaçayı zemin (özet kutusu, artış etiketi)
+BORDER = "#E6E2DC"       # ince çerçeve
+GRID = "#EEEBE6"         # grafik ızgarası
+ACCENT = "#C77A0E"       # ana veri rengi (çizgi, en iyi model çubuğu); beyaz zeminde ≥ 3:1
+PRIMARY = "#A86300"      # seçili düğme yazısı, kaydırıcı; küçük yazıda ≥ 4,5:1
+BRAND_SOFT = "#FDF3E4"   # açık turuncu zemin (özet kutusu)
+SECONDARY = "#6E6862"    # ikincil çubuklar (diğer modeller); beyaz zeminde ≥ 3:1
 SLATE = "#3E5C76"        # tahmin noktası / ikinci seri
-CLAY = "#9A4B3C"         # düşüş (uyarı değil, sadece yön)
-CLAY_SOFT = "#F5E9E5"
-NEUTRAL = "#8A918B"      # referans çizgileri (dünya ortalaması, geçmiş ortalama); beyaz zeminde ≥ 3:1
-AMBER = "#9A6416"        # sadece uyarı / aralık dışı; küçük yazıda da ≥ 4,5:1
-# Kategorik seriler: doğal, birbirinden ayırt edilebilir tonlar (kehribar uyarıya ayrıldığı için yok)
-SERIES = ["#2F5D46", "#3E5C76", "#78967E", "#9C6B4E", "#5B605C",
-          "#7C8A3A", "#6E5A6E", "#4F7C7A", "#B8A77A", "#A3A9A4"]
+GREEN = "#2F6B3F"        # artış (yalnızca yön)
+GREEN_SOFT = "#E7F1E9"
+CLAY = "#A8432F"         # düşüş (uyarı değil, sadece yön)
+CLAY_SOFT = "#F8E9E5"
+NEUTRAL = "#8A8580"      # referans çizgileri (dünya ortalaması, geçmiş ortalama); beyaz zeminde ≥ 3:1
+# Kategorik seriler: turuncu ve kömür başta, ardından birbirinden ayırt edilebilir toprak tonları
+SERIES = ["#C77A0E", "#3A3536", "#3E5C76", "#7C8A3A", "#A8432F",
+          "#3F7F7A", "#7A5C7A", "#B8A07A", "#2F6B3F", "#A39E98"]
 
 # Sayısal eksen etiketlerini Türkçe yazar: 50,000 → 50.000 ve 0.5 → 0,5 (sadece sayısal eksenlerde kullanılır)
 TR_LABELS = "replace(replace(replace(datum.label, /,/g, '_'), /[.]/g, ','), /_/g, '.')"
@@ -37,55 +45,80 @@ def tr_axis(**kwargs) -> alt.Axis:
 
 _CSS = f"""
 <style>
-.block-container {{ padding-top: 2.6rem; padding-bottom: 4rem; max-width: 1160px; }}
+.block-container {{ padding-top: 2.2rem; padding-bottom: 4rem; max-width: 1160px; }}
 [data-testid="stDecoration"] {{ display: none; }}
 [data-testid="stHeader"] {{ background: transparent; }}
-h1 {{ font-size: 2rem !important; font-weight: 700 !important; letter-spacing: -0.02em; color: {INK};
-      padding-bottom: 0.2rem !important; }}
-.page-sub {{ color: {MUTED}; font-size: 1.02rem; margin: -0.3rem 0 1.6rem 0; max-width: 46rem; }}
+
+/* Başlık bandı: kömür zemin, turuncu üst etiket ve kısa çizgi, çok kalın başlık */
+.st-key-hero {{ background: {CHARCOAL}; border-radius: 14px; padding: 2.1rem 2.4rem 1.9rem 2.4rem;
+    margin-bottom: 1.4rem; gap: 0.35rem; }}
+/* Streamlit markdown kutusuna −1rem alt boşluk verir; bantta sıfırlanır, aralıklar aşağıda açıkça verilir */
+.st-key-hero [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+.eyebrow {{ color: {BRAND}; font-size: 0.74rem !important; font-weight: 700; letter-spacing: 0.16em;
+    margin: 0 0 0.45rem 0 !important; }}
+.st-key-hero h1 {{ color: #FFFFFF !important; font-size: 2.5rem !important; font-weight: 800 !important;
+    letter-spacing: -0.025em; line-height: 1.1; padding: 0 !important; }}
+.st-key-hero .bar {{ width: 56px; height: 3px; background: {BRAND}; border-radius: 2px; margin: 0.5rem 0 0.9rem 0; }}
+.page-sub {{ color: rgba(255,255,255,0.78); font-size: 1.04rem; margin: 0 !important; max-width: 46rem; line-height: 1.55; }}
+@media (max-width: 640px) {{
+  .st-key-hero {{ padding: 1.5rem 1.3rem 1.3rem 1.3rem; border-radius: 12px; }}
+  .st-key-hero h1 {{ font-size: 1.9rem !important; }}
+}}
 
 /* Kartlar: st.container(key="card-...") */
 /* Görsel ağırlık: gölge yok, ince çerçeve. Yuvarlaklık ölçeği: 10 px kart/bölüm, 8 px küçük kutu/uyarı */
-[class*="st-key-card-"] {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 10px;
-    padding: 1.15rem 1.3rem 0.9rem 1.3rem; }}
-.card-title {{ font-size: 1rem; font-weight: 600; color: {INK}; margin: 0 0 0.1rem 0; }}
+[class*="st-key-card-"] {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 12px;
+    padding: 1.2rem 1.35rem 0.9rem 1.35rem; }}
+.card-title {{ font-size: 1.05rem; font-weight: 750; color: {INK}; margin: 0 0 0.1rem 0; letter-spacing: -0.01em; }}
 .card-hint {{ font-size: 0.88rem !important; color: {MUTED}; margin: 0 0 0.4rem 0; line-height: 1.45; }}
 
 /* Ana sonuç kutusu */
 .hero-label {{ font-size: 0.9rem; color: {MUTED}; margin-bottom: 0.15rem; }}
-.hero-value {{ font-size: 3rem; font-weight: 700; color: {ACCENT}; letter-spacing: -0.03em; line-height: 1.1; }}
+.hero-value {{ font-size: 3.2rem; font-weight: 800; color: {INK}; letter-spacing: -0.035em; line-height: 1.1; }}
 .hero-value span {{ font-size: 1.25rem; font-weight: 500; color: {MUTED}; letter-spacing: 0; margin-left: 0.25rem; }}
 .hero-note {{ color: {INK}; font-size: 0.95rem; line-height: 1.55; margin: 0.8rem 0 0 0; }}
 /* Streamlit son markdown öğesine −1rem alt boşluk veriyor; padding kart içi boşluğu korur */
 .hero-meta {{ color: {MUTED}; font-size: 0.86rem !important; margin: 0.35rem 0 0 0; padding-bottom: 1rem; }}
 .pill {{ display: inline-block; white-space: nowrap; font-size: 0.85rem; font-weight: 600; padding: 0.18rem 0.65rem;
          border-radius: 999px; margin-top: 0.55rem; }}
-.pill.up {{ background: {SAGE_SOFT}; color: {ACCENT}; }}
+.pill.up {{ background: {GREEN_SOFT}; color: {GREEN}; }}
 .pill.down {{ background: {CLAY_SOFT}; color: {CLAY}; }}
-.pill.flat {{ background: #EEF0EC; color: {MUTED}; }}
+.pill.flat {{ background: #F0EEEA; color: {MUTED}; }}
 
 /* Küçük değer kutuları */
 .stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; margin: 0.2rem 0 1rem 0; }}
-.stat {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px; padding: 0.85rem 1rem; }}
+.stat {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 12px; padding: 0.95rem 1.1rem; }}
 /* Kart içindeki değer kutusu çerçevesiz: iç içe kutu olmaz */
 [class*="st-key-card-"] .stat {{ border: none; background: transparent; padding: 0.2rem 0; }}
 .stat .note {{ font-size: 0.84rem; color: {MUTED}; margin-top: 0.35rem; line-height: 1.45; }}
 .stat .k {{ font-size: 0.84rem; color: {MUTED}; }}
-.stat .v {{ font-size: 1.6rem; font-weight: 650; color: {INK}; letter-spacing: -0.02em; margin-top: 0.1rem; }}
+.stat .v {{ font-size: 1.7rem; font-weight: 800; color: {INK}; letter-spacing: -0.03em; margin-top: 0.1rem; }}
 .stat .v span {{ font-size: 0.95rem; font-weight: 500; color: {MUTED}; margin-left: 0.2rem; }}
 .stat .pill {{ margin-top: 0.35rem; }}
 
 /* Tek cümlelik özet */
-.takeaway {{ background: {SAGE_SOFT}; border-radius: 8px; padding: 0.8rem 1rem; color: {INK};
+.takeaway {{ background: {BRAND_SOFT}; border-left: 4px solid {BRAND}; border-radius: 4px 10px 10px 4px;
+             padding: 0.85rem 1.1rem; color: {INK};
              font-size: 0.98rem; line-height: 1.5; margin: 0 0 1rem 0; }}
 .footnote {{ color: {MUTED}; font-size: 0.86rem !important; line-height: 1.55; margin-top: 1.2rem; }}
 
-[data-testid="stExpander"] details {{ border: 1px solid {BORDER}; border-radius: 10px; background: {CARD}; }}
-[data-testid="stExpander"] summary p {{ font-weight: 500; }}
-[data-testid="stAlert"] {{ border-radius: 8px; }}
-[data-testid="stSidebar"] {{ background: #EEF1EB; }}
-.scope {{ font-size: 0.82rem; color: {MUTED}; line-height: 1.6; margin-top: 0.2rem; }}
-.scope b {{ color: {INK}; font-weight: 600; }}
+[data-testid="stExpander"] details {{ border: 1px solid {BORDER}; border-radius: 12px; background: {CARD}; }}
+[data-testid="stExpander"] summary p {{ font-weight: 600; }}
+[data-testid="stAlert"] {{ border-radius: 10px; }}
+/* Seçim düğmeleri hap biçiminde */
+[data-testid="stButtonGroup"] button {{ border-radius: 999px !important; padding-left: 1rem; padding-right: 1rem; }}
+
+/* Kenar çubuğu: kömür zemin (renkler config.toml [theme.sidebar]); seçili sayfa turuncu çizgiyle */
+[data-testid="stSidebarNav"] a {{ border-radius: 8px; }}
+[data-testid="stSidebarNav"] a span {{ color: rgba(255,255,255,0.72); }}
+[data-testid="stSidebarNav"] a[aria-current="page"] {{ background: rgba(243,165,55,0.14);
+    border-left: 3px solid {BRAND}; border-radius: 2px 8px 8px 2px; }}
+[data-testid="stSidebarNav"] a[aria-current="page"] span {{ color: {BRAND}; font-weight: 700; }}
+[data-testid="stSidebarNav"] a:hover span {{ color: #FFFFFF; }}
+.brand-mark {{ color: #FFFFFF; font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; margin: 0; }}
+.brand-mark span {{ color: {BRAND}; }}
+.scope {{ font-size: 0.82rem; color: rgba(255,255,255,0.66); line-height: 1.6; margin-top: 0.2rem; }}
+.scope b {{ color: {SIDEBAR_TEXT}; font-weight: 600; }}
 [data-testid="stNumberInputContainer"] input {{ padding-left: 0.6rem; padding-right: 0.2rem; }}
 .tech-label {{ font-size: 0.9rem; font-weight: 600; color: {INK}; margin: 1rem 0 0.3rem 0; }}
 </style>
@@ -115,12 +148,17 @@ def _altair_theme() -> alt.theme.ThemeConfig:
     }
 
 
+EYEBROW = "MAKİNE ÖĞRENMESİ · ÜRÜN VERİMİ"  # Türkçe büyük harf elle yazıldı (CSS uppercase İ/I'yi bozar)
+
+
 def setup_page(page_title: str, heading: str, subtitle: str) -> None:
-    """Sayfa ayarı + başlık + tek satırlık amaç cümlesi. Her sayfada ilk çağrılır."""
+    """Sayfa ayarı + kömür renkli başlık bandı (üst etiket, başlık, amaç cümlesi). Her sayfada ilk çağrılır."""
     st.set_page_config(page_title=page_title, page_icon=":material/agriculture:", layout="wide")
     st.markdown(_CSS, unsafe_allow_html=True)
-    st.title(heading, anchor=False)
-    st.markdown(f'<p class="page-sub">{subtitle}</p>', unsafe_allow_html=True)
+    with st.container(key="hero"):
+        st.markdown(f'<p class="eyebrow">{EYEBROW}</p>', unsafe_allow_html=True)
+        st.title(heading, anchor=False)
+        st.markdown(f'<div class="bar"></div><p class="page-sub">{subtitle}</p>', unsafe_allow_html=True)
 
 
 @contextmanager
@@ -152,7 +190,7 @@ def stats(*boxes: str) -> None:
 
 
 def takeaway(text: str) -> None:
-    """Sayfanın tek cümlelik özeti (açık yeşil kutu)."""
+    """Sayfanın tek cümlelik özeti (açık turuncu, sol çizgili kutu)."""
     st.markdown(f'<div class="takeaway">{text}</div>', unsafe_allow_html=True)
 
 
@@ -167,6 +205,7 @@ def tech_label(text: str) -> None:
 
 def sidebar_scope(df=None, model_label: str | None = None) -> None:
     """Kenar çubuğunda veri kaynağı ve kullanılan modeli kısa biçimde gösterir."""
+    st.sidebar.markdown('<p class="brand-mark">Ürün <span>Verimi</span></p>', unsafe_allow_html=True)
     lines = ["<b>Veri</b> FAO ve Dünya Bankası"]
     if df is not None:
         lines.append(f"{df['Area'].nunique()} ülke · {df['Item'].nunique()} ürün · "

@@ -76,7 +76,7 @@ Ham veri sadece **eğitim ve notebook'lar** için gerekir. Web uygulaması ham v
 python -m src.train                # 5 modeli eğitir, optimize eder ve değerlendirir (~3 dk); models/ ve reports/metrics.json'u yazar
 python -m src.train --quick        # küçük ızgaralarla hızlı deneme (~30 sn)
 streamlit run app/Tahmin.py        # web uygulaması → http://localhost:8501
-pytest                             # 244 test
+pytest                             # 249 test
 ```
 
 Bütün eğitilmiş modeller repoda; temiz bir klonda uygulama ve testler eğitim yapmadan çalışır. En büyük dosya Random Forest (≈ 27 MB). Ağaç sayısı bu yüzden en fazla 100 ile sınırlandı: 350 ağaç CV hatasını yalnızca %0,4 azaltıyor ama dosyayı 96 MB'a çıkarıyordu (GitHub 50 MB'ta uyarır, 100 MB'ta reddeder).

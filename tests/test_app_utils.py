@@ -409,12 +409,38 @@ def test_chart_font_matches_the_font_streamlit_loads():
 
 
 def test_signal_colors_meet_contrast_minimums():
-    """Kehribar uyarı yazısı (küçük, kalın) ≥ 4,5:1; grafik öğeleri (çubuk, referans çizgisi) ≥ 3:1."""
-    from app.style import AMBER, CARD, NEUTRAL, SAGE
+    """Küçük yazı ≥ 4,5:1; grafik öğeleri (çizgi, çubuk, referans çizgisi) ≥ 3:1.
 
-    assert _contrast(AMBER, CARD) >= 4.5
-    assert _contrast(SAGE, CARD) >= 3.0
+    Parlak turuncu (BRAND) açık zeminde okunmaz; yalnızca kömür rengi zeminde (başlık bandı, kenar çubuğu) kullanılır.
+    """
+    from app.style import (ACCENT, BRAND, CARD, CHARCOAL, GREEN, CLAY, NEUTRAL, PRIMARY, SECONDARY,
+                           SIDEBAR_TEXT)
+
+    assert _contrast(PRIMARY, CARD) >= 4.5      # seçili düğme yazısı, kaydırıcı
+    assert _contrast(GREEN, CARD) >= 4.5        # artış etiketi
+    assert _contrast(CLAY, CARD) >= 4.5         # düşüş etiketi
+    assert _contrast(ACCENT, CARD) >= 3.0
+    assert _contrast(SECONDARY, CARD) >= 3.0
     assert _contrast(NEUTRAL, CARD) >= 3.0
+    assert _contrast(BRAND, CHARCOAL) >= 4.5
+    assert _contrast(SIDEBAR_TEXT, CHARCOAL) >= 4.5
+
+
+def test_streamlit_theme_uses_the_same_colors_as_style():
+    """config.toml ve app/style.py aynı paleti kullanır; biri değişip öteki unutulursa yakalanır."""
+    import tomllib
+
+    from app.style import BORDER, BRAND, CHARCOAL, INK, PAPER, PRIMARY, SIDEBAR_TEXT
+    from src.config import ROOT
+
+    theme = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8"))["theme"]
+    assert theme["primaryColor"] == PRIMARY
+    assert theme["backgroundColor"] == PAPER
+    assert theme["textColor"] == INK
+    assert theme["borderColor"] == BORDER
+    assert theme["sidebar"]["backgroundColor"] == CHARCOAL
+    assert theme["sidebar"]["textColor"] == SIDEBAR_TEXT
+    assert theme["sidebar"]["primaryColor"] == BRAND
 
 
 @pytest.mark.parametrize("delta, text", [(-1.0, "−1 °C"), (3.0, "+3 °C"), (-0.25, "−0,25 °C"),

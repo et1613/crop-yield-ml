@@ -327,13 +327,24 @@ def test_scenario_does_not_repeat_the_same_box_twice():
 
 
 @needs_artifacts
-def test_scenario_chart_hint_mentions_amber_zone_only_when_drawn():
+def test_scenario_chart_hint_mentions_grey_zone_only_when_drawn():
+    """Turuncu artık ana vurgu rengi; veri dışı alan gri çizilir ve metin de gri der."""
     at = AppTest.from_file(str(ROOT / SCENARIO), default_timeout=120).run()
     hints = [m.value for m in at.markdown if 'class="card-hint"' in m.value]
-    assert hints and not any("kehribar" in h for h in hints)
+    assert hints and not any("gri alan" in h.lower() for h in hints)
     at.selectbox(key="senaryo_country").set_value("Mali").run()  # +3 °C eğitim aralığını aşar
     hints = [m.value for m in at.markdown if 'class="card-hint"' in m.value]
-    assert any("kehribar" in h for h in hints)
+    assert any("gri alan" in h.lower() for h in hints)
+    assert not any("kehribar" in w.value.lower() for w in at.warning)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_page_opens_with_the_dark_title_band(page):
+    """Her sayfa aynı başlık bandıyla açılır: küçük üst etiket, başlık, amaç cümlesi."""
+    at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
+    band = [m.value for m in at.markdown if 'class="eyebrow"' in m.value]
+    assert len(band) == 1
+    assert any('class="page-sub"' in m.value for m in at.markdown)
 
 
 @needs_artifacts
