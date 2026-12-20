@@ -2,7 +2,7 @@
 
 - **Ders:** Makine Öğrenmesine Giriş, İstanbul Üniversitesi-Cerrahpaşa Bilgisayar Mühendisliği (2026-27 Güz)
 - **Öğretim üyesi:** Doç. Dr. M. Erdem İsenkul
-- **Hazırlayan:** [Ad Soyad] ([Öğrenci No])
+- **Hazırlayanlar:** Emir Taç (1306220058), Yasin Şen (1306220031)
 - **Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). FAO ve Dünya Bankası kaynaklı; Kaggle'da lisansı World Bank Dataset Terms of Use.
 - **Canlı uygulama:** [https://crop-yield-ml-ut9zxsyq4dqcxekvbec3dp.streamlit.app/](https://crop-yield-ml-ut9zxsyq4dqcxekvbec3dp.streamlit.app/) (kurulum gerektirmez; bir süre kullanılmayan uygulama uyku moduna geçer, açılan sayfada "Yes, get this app back up!" düğmesine basınca bir dakika içinde açılır)
 - **Rapor:** [reports/rapor.docx](reports/rapor.docx) (Word)

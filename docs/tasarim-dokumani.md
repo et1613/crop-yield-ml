@@ -205,5 +205,5 @@ crop-yield-ml/
 - Streamlit Community Cloud'a yayınlama isteğe bağlıdır. Yetişmezse README'de yerel çalıştırma talimatı yeterli.
 
 ## 9. Netleşen konular
-- **Ekip:** Proje tek kişi tarafından yapılacak. İş bölümü gerekmiyor.
+- **Ekip:** Emir Taç (1306220058) ve Yasin Şen (1306220031).
 - **GitHub reposu:** Kullanıcı kendi hesabında repoyu oluşturup kodu teslimden önce yükleyecek (public veya hocanın erişebileceği şekilde). O zamana kadar yerel git deposunda çalışılır.
