@@ -258,8 +258,11 @@ def test_new_country_error_is_stated_once_with_the_matching_number():
     at = AppTest.from_file(str(ROOT / "app/pages/2_İklim_Senaryosu.py"), default_timeout=120).run()
     at.selectbox(key="senaryo_country").set_value("Sudan").run()
     assert not at.exception, at.exception
-    foot = " ".join(m.value for m in at.markdown if 'class="footnote"' in m.value)
-    assert f"hiç görülmemiş ülkelerde ortalama {unseen} t/ha saptı" in foot
+    # Eşik, fark sapmadan küçükse özet cümlesinde, değilse dipnotta söylenir (ikisinde birden değil)
+    text = " ".join(m.value for m in at.markdown if 'class="footnote"' in m.value or 'class="takeaway"' in m.value)
+    stated = [f"hiç görülmemiş ülkelerde ortalama {unseen} t/ha saptı" in text,
+              f"hiç görülmemiş ülkelerdeki ortalama sapmasından ({unseen} t/ha)" in text]
+    assert stated.count(True) == 1, text
 
 
 @needs_artifacts
@@ -296,3 +299,77 @@ def test_pages_render_non_empty_charts(page, minimum):
         spec = json.loads(chart.proto.spec)
         assert "layer" in spec or "mark" in spec
         assert _chart_rows(chart) > 0
+
+
+# --- UI denetimi: belirsizlik, tekrar, vurgu ve tutarlılık ---------------------------------------
+SCENARIO = "app/pages/2_İklim_Senaryosu.py"
+
+
+@needs_artifacts
+def test_scenario_takeaway_states_when_change_is_within_typical_error():
+    """Türkiye / Buğday +3 °C: değişim (≈0,4 t/ha) modelin ortalama sapmasından küçük; özet cümlesi bunu söyler."""
+    at = AppTest.from_file(str(ROOT / SCENARIO), default_timeout=120).run()
+    assert not at.exception, at.exception
+    takeaway = next(m.value for m in at.markdown if 'class="takeaway"' in m.value)
+    assert "ortalama sapmasından (1,19 t/ha) küçük" in takeaway
+    foot = next(m.value for m in at.markdown if 'class="footnote"' in m.value)
+    assert "1,19" not in foot  # aynı uyarı dipnotta tekrarlanmaz
+
+
+@needs_artifacts
+def test_scenario_does_not_repeat_the_same_box_twice():
+    """En yüksek tahmin aralığın üst ucundaysa ayrı 'En yüksek tahmin' kutusu gösterilmez."""
+    at = AppTest.from_file(str(ROOT / SCENARIO), default_timeout=120).run()
+    boxes = next(m.value for m in at.markdown if 'class="stats"' in m.value)
+    assert boxes.count('class="stat"') == 2
+    assert "En yüksek tahmin" not in boxes
+    assert "+%" not in boxes  # yön oktan okunur; etiket Tahmin sayfasıyla aynı biçimde (▲ %18)
+
+
+@needs_artifacts
+def test_scenario_chart_hint_mentions_amber_zone_only_when_drawn():
+    at = AppTest.from_file(str(ROOT / SCENARIO), default_timeout=120).run()
+    hints = [m.value for m in at.markdown if 'class="card-hint"' in m.value]
+    assert hints and not any("kehribar" in h for h in hints)
+    at.selectbox(key="senaryo_country").set_value("Mali").run()  # +3 °C eğitim aralığını aşar
+    hints = [m.value for m in at.markdown if 'class="card-hint"' in m.value]
+    assert any("kehribar" in h for h in hints)
+
+
+@needs_artifacts
+def test_scenario_slider_says_which_end_the_boxes_use():
+    at = AppTest.from_file(str(ROOT / SCENARIO), default_timeout=120).run()
+    slider = at.get("select_slider")[0]
+    assert "üst uç" in slider.proto.help
+
+
+@needs_artifacts
+def test_data_page_highlights_the_selected_crop_among_all_crops():
+    import json
+
+    at = AppTest.from_file(str(ROOT / "app/pages/4_Veri_Keşfi.py"), default_timeout=120).run()
+    assert not at.exception, at.exception
+    specs = [json.loads(c.proto.spec) for c in at.get("vega_lite_chart")]
+    widths = [s["encoding"]["strokeWidth"] for s in specs if "strokeWidth" in s.get("encoding", {})]
+    assert len(widths) == 1, "yalnız 'tüm ürünler' grafiği vurgu kullanır"
+    assert "Buğday" in json.dumps(widths[0]["condition"], ensure_ascii=False)
+
+
+@needs_artifacts
+def test_comparison_table_numbers_are_right_aligned_and_naive_row_explained():
+    import json
+
+    at = AppTest.from_file(str(ROOT / "app/pages/3_Model_Karşılaştırma.py"), default_timeout=120).run()
+    assert not at.exception, at.exception
+    hint = next(m.value for m in at.markdown if 'class="card-hint"' in m.value and "Naif" in m.value)
+    assert "ürün ortalaması" in hint and "son yılın verimi" in hint
+    columns = json.loads(at.dataframe[0].proto.columns)
+    assert all(columns[c].get("alignment") == "right" for c in ("Bilinen ülke", "Yeni ülke"))
+
+
+@needs_artifacts
+@pytest.mark.parametrize("page", PAGES)
+def test_sidebar_shows_the_same_data_scope_on_every_page(page):
+    at = AppTest.from_file(str(ROOT / page), default_timeout=120).run()
+    assert not at.exception, at.exception
+    assert any("101 ülke · 10 ürün" in m.value for m in at.sidebar.markdown)

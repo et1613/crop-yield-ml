@@ -166,15 +166,18 @@ def scenario_summary(curve: pd.DataFrame, now: float) -> dict:
             "worst_pct": pct(float(worst["yield_t_ha"]))}
 
 
-def signed_pct(x: float, decimals: int = 1) -> str:
-    """İşaretli Türkçe yüzde: +%3,2 / -%40 (yüzde işareti sayıdan önce)."""
-    return f"{'-' if x < 0 else '+'}%{format_tr(abs(x), decimals)}"
-
-
 # Sayının okunuşundaki son kelime; ek bu kelimeye göre seçilir (2012 → "iki" → 2012'den, 2010 → "on" → 2010'dan)
 _ONES = {1: "bir", 2: "iki", 3: "üç", 4: "dört", 5: "beş", 6: "altı", 7: "yedi", 8: "sekiz", 9: "dokuz"}
 _TENS = {1: "on", 2: "yirmi", 3: "otuz", 4: "kırk", 5: "elli", 6: "altmış", 7: "yetmiş", 8: "seksen", 9: "doksan"}
 _VOWELS = "aeıioöuü"
+
+
+def temp_delta_label(x: float) -> str:
+    """Sıcaklık değişimi etiketi: +3 °C, −0,25 °C, 0 °C (gerçek eksi işareti, gereksiz sıfırlar olmadan)."""
+    if abs(x) < 1e-9:
+        return "0 °C"
+    number = format_tr(abs(x), 2).rstrip("0").rstrip(",")
+    return f"{'−' if x < 0 else '+'}{number} °C"
 
 
 def tr_suffix(n: int, case: str) -> str:

@@ -73,20 +73,25 @@ def model_selector(models: dict, report: dict, key: str, default: str | None = N
 
 
 def year_line_chart(frame, y_title: str, height: int = 300, colors: dict | None = None,
-                    dashed: tuple = (), legend_columns: int | None = None):
+                    dashed: tuple = (), legend_columns: int | None = None, highlight: str | None = None):
     """Yıl indeksli (geniş) tabloyu çizgi grafiği olarak çizer; yıllar binlik ayraçsız (1990) görünür.
 
-    colors: seri adı → renk (verilmezse ortak palet); dashed: kesikli çizilecek referans seriler.
+    colors: seri adı → renk (verilmezse ortak palet); dashed: kesikli çizilecek referans seriler;
+    highlight: kalın ve tam opak çizilecek seri (diğerleri ince ve soluk kalır).
     """
     import altair as alt
     import pandas as pd
 
-    from app.style import tr_axis
+    from app.style import ACCENT, SERIES, tr_axis
 
     data = pd.DataFrame(frame)
     data.index.name = "Year"
     long = data.reset_index().melt("Year", var_name="Seri", value_name="Değer").dropna()
     names = list(data.columns)
+    if highlight in names and not colors:
+        # Vurgulanan seri ana renkte; diğerleri paletin geri kalanından
+        others = iter([c for c in SERIES if c != ACCENT] * 2)
+        colors = {n: ACCENT if n == highlight else next(others) for n in names}
     scale = alt.Scale(domain=names, range=[colors[n] for n in names]) if colors else alt.Scale(domain=names)
     multi = len(names) > 1
     legend = (alt.Legend(orient="bottom", **({"columns": legend_columns} if legend_columns else {}))
@@ -100,4 +105,8 @@ def year_line_chart(frame, y_title: str, height: int = 300, colors: dict | None 
         tooltip=[alt.Tooltip("Year:Q", title="Yıl"), alt.Tooltip("Seri:N", title="Seri"),
                  alt.Tooltip("Değer:Q", title=y_title, format=".2f")],
     ).properties(height=height)
+    if highlight in names:
+        chosen = alt.FieldEqualPredicate(field="Seri", equal=highlight)
+        chart = chart.encode(strokeWidth=alt.condition(chosen, alt.value(3.2), alt.value(1.6)),
+                             opacity=alt.condition(chosen, alt.value(1.0), alt.value(0.45)))
     st.altair_chart(chart, width="stretch")

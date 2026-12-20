@@ -311,12 +311,6 @@ def test_format_params_is_readable_turkish():
     assert "regressor__" not in format_params({"regressor__model__n_neighbors": 3})
 
 
-def test_signed_pct_puts_percent_before_number():
-    from app.utils import signed_pct
-
-    assert signed_pct(3.24) == "+%3,2"
-    assert signed_pct(-40.1, 0) == "-%40"
-
 
 def test_items_sorted_by_turkish_alphabet():
     from app.utils import items_by_turkish_name
@@ -394,3 +388,38 @@ def test_cached_artifacts_reload_after_model_file_changes(tmp_path):
     st.cache_resource.clear()
     assert fresh is not first
     assert fresh[0]["knn"].predict([0])[0] == 2.0
+
+
+# --- Görsel tutarlılık (UI denetimi) -------------------------------------------------------------
+def _contrast(a: str, b: str) -> float:
+    def lum(h):
+        c = [int(h.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted([lum(a), lum(b)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_chart_font_matches_the_font_streamlit_loads():
+    """Streamlit 'Source Sans' yükler; grafik başka ad isterse tarayıcı Arial'a düşer."""
+    from app.style import _altair_theme
+
+    first = _altair_theme()["config"]["font"].split(",")[0].strip().strip('"')
+    assert first == "Source Sans"
+
+
+def test_signal_colors_meet_contrast_minimums():
+    """Kehribar uyarı yazısı (küçük, kalın) ≥ 4,5:1; grafik öğeleri (çubuk, referans çizgisi) ≥ 3:1."""
+    from app.style import AMBER, CARD, NEUTRAL, SAGE
+
+    assert _contrast(AMBER, CARD) >= 4.5
+    assert _contrast(SAGE, CARD) >= 3.0
+    assert _contrast(NEUTRAL, CARD) >= 3.0
+
+
+@pytest.mark.parametrize("delta, text", [(-1.0, "−1 °C"), (3.0, "+3 °C"), (-0.25, "−0,25 °C"),
+                                         (0.5, "+0,5 °C"), (0.0, "0 °C")])
+def test_temperature_delta_label_uses_true_minus_and_turkish_decimals(delta, text):
+    from app.utils import temp_delta_label
+
+    assert temp_delta_label(delta) == text

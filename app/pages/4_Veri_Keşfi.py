@@ -47,10 +47,11 @@ with card("dunya", f"{crop}: {country} ve dünya ortalaması",
     year_line_chart(world.to_frame().join(local, how="outer")[[country, "Dünya ortalaması"]], "Verim (t/ha)",
                     height=290, colors={country: ACCENT, "Dünya ortalaması": NEUTRAL}, dashed=("Dünya ortalaması",))
 
-with card("urunler", f"{country}: tüm ürünler", "Ürünlerin verimleri çok farklı ölçeklerde; yumru ürünler en üstte."):
+with card("urunler", f"{country}: tüm ürünler",
+          f"Seçili ürün ({crop}) kalın çizgiyle gösterilir. Verimler çok farklı ölçeklerde; yumru ürünler en üstte."):
     wide = sub.pivot_table(index="Year", columns="Item", values="yield_t_ha")
     wide = wide[wide.iloc[-1].sort_values(ascending=False).index].rename(columns=item_label)
-    year_line_chart(wide, "Verim (t/ha)", height=320)
+    year_line_chart(wide, "Verim (t/ha)", height=320, highlight=crop)
 
 with card("iklim", f"{country}: iklim ve pestisit"):
     yearly = sub.groupby("Year")[["avg_temp", "pesticides_tonnes", "average_rain_fall_mm_per_year"]].mean()
@@ -64,7 +65,7 @@ with card("iklim", f"{country}: iklim ve pestisit"):
         # Yağış her ülkede tüm yıllarda aynı (uzun dönem ortalaması): düz çizgi yerine tek değer
         if rain.nunique() == 1:
             stats(stat("Yıllık yağış", format_tr(float(rain.iloc[0]), 0), "mm",
-                       '<div class="k" style="margin-top:0.35rem">Uzun dönem ortalaması; veride her yıl aynı.</div>'))
+                       '<div class="note">Uzun dönem ortalaması; veride her yıl aynı.</div>'))
         else:
             year_line_chart(yearly[["average_rain_fall_mm_per_year"]], "Yağış (mm/yıl)", height=190)
 

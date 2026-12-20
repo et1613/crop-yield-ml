@@ -9,7 +9,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import require_artifacts
+from app.common import require_artifacts, require_data
 from app.style import ACCENT, INK, NEUTRAL, SAGE, SERIES, card, footnote, setup_page, sidebar_scope, stat, stats, \
     takeaway, tech_label, tr_axis
 from app.utils import MODEL_LABELS, NAIVE_LABELS, format_params, format_tr, interactive_model_name, item_label
@@ -23,7 +23,7 @@ models, report = require_artifacts()
 y0, y1 = report["test_years"]
 best = report["best_model"]
 app_model = interactive_model_name(models)
-sidebar_scope(None, MODEL_LABELS[app_model])
+sidebar_scope(require_data(), MODEL_LABELS[app_model])
 
 table = pd.DataFrame(report["models"])
 table["Model"] = table["model"].map(MODEL_LABELS)
@@ -108,9 +108,11 @@ with left:
         st.altair_chart(chart.properties(height=250), width="stretch")
 with right:
     with card("tablo", "Özet tablo", "Ortalama sapma (t/ha), bilinen ve hiç görülmemiş ülkelerde. Naif satır, "
-                                    "modellerin geçmesi gereken çıtadır."):
+                                    "modellerin geçmesi gereken çıtadır: bilinen ülkede son yılın verimi, yeni "
+                                    "ülkede ürün ortalaması."):
         simple = pd.DataFrame({
-            "Model": [MODEL_LABELS[m] for m in tuned.index],
+            # Dar ekranda sığması için tabloda kısa ad (README ile aynı)
+            "Model": [{"poly_ridge": "Polinom + Ridge"}.get(m, MODEL_LABELS[m]) for m in tuned.index],
             "Bilinen ülke": [tuned.loc[m, "mae"] for m in tuned.index],
             "Yeni ülke": [unseen[m]["mae"] if m in unseen else None for m in tuned.index],
         })
@@ -119,12 +121,17 @@ with right:
                                        unseen["item_mean"]["mae"] if "item_mean" in unseen else None]
         for col in ["Bilinen ülke", "Yeni ülke"]:
             simple[col] = simple[col].map(lambda v: "—" if v is None or pd.isna(v) else format_tr(v, 2))
+        # Sayılar Türkçe ondalıkla metin olarak biçimlenir; sayı sütunu olduğu için sağa hizalanır.
+        # Sütun genişlikleri 390 px telefonda da üç sütunun yan kaydırmadan sığacağı biçimde sabit.
         st.dataframe(simple, hide_index=True, width="stretch", column_config={
+            "Model": st.column_config.TextColumn(width=150),
             "Bilinen ülke": st.column_config.TextColumn(
-                help=f"{y0}–{y1} test yıllarında ortalama mutlak sapma (MAE). Naif: son yılın verimi."),
+                "Bilinen", width=75, alignment="right",
+                help=f"Bilinen ülkeler: {y0}–{y1} test yıllarında ortalama mutlak sapma (MAE). Naif: son yılın verimi."),
             "Yeni ülke": st.column_config.TextColumn(
-                help="Ülkeye göre gruplanmış 5 katlı çapraz doğrulamada ortalama mutlak sapma (MAE). "
-                     "Naif: ürün ortalaması."),
+                width=85, alignment="right",
+                help="Hiç görülmemiş ülkeler: ülkeye göre gruplanmış 5 katlı çapraz doğrulamada ortalama mutlak "
+                     "sapma (MAE). Naif: ürün ortalaması."),
         })
 
 with card("urun", f"Hangi üründe ne kadar sapma? ({MODEL_LABELS[best]}, bilinen ülkeler)",
