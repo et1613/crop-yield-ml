@@ -4,6 +4,7 @@
 - **Öğretim üyesi:** Doç. Dr. M. Erdem İsenkul
 - **Hazırlayan:** [Ad Soyad] ([Öğrenci No])
 - **Veri seti:** [Crop Yield Prediction Dataset (Kaggle)](https://www.kaggle.com/datasets/patelris/crop-yield-prediction-dataset). FAO ve Dünya Bankası kaynaklı; Kaggle'da lisansı World Bank Dataset Terms of Use.
+- **Canlı uygulama:** [https://crop-yield-ml-ut9zxsyq4dqcxekvbec3dp.streamlit.app/](https://crop-yield-ml-ut9zxsyq4dqcxekvbec3dp.streamlit.app/) (kurulum gerektirmez; bir süre kullanılmayan uygulama uyku moduna geçer, açılan sayfada "Yes, get this app back up!" düğmesine basınca bir dakika içinde açılır)
 - **Rapor:** [reports/rapor.docx](reports/rapor.docx) (Word)
 
 Bu proje bir **denetimli regresyon** problemidir: ülke (`Area`), ürün (`Item`), yıl (`Year`), yıllık yağış (`average_rain_fall_mm_per_year`), pestisit (`pesticides_tonnes`) ve ortalama sıcaklıktan (`avg_temp`) hektar başına ürün verimini tahmin eder. Hedef `hg/ha_yield / 10.000` ile **t/ha** birimine çevrilir. Motivasyon gıda güvenliği ve verimin iklime duyarlılığı. Beş makine öğrenmesi modeli karşılaştırıldı ve sonuçlar bir Streamlit web uygulamasıyla sunuldu. Türkiye verisine odaklanılıyor (veride 6 ürünle var).
@@ -88,7 +89,7 @@ Uygulama içinde model eğitilmez; kayıtlı modeller ve `reports/metrics.json` 
 1. [share.streamlit.io](https://share.streamlit.io) adresine GitHub hesabıyla giriş yapın.
 2. **Create app** → repo `crop-yield-ml`, dal `main`, ana dosya `app/Tahmin.py`.
 3. **Advanced settings** bölümünde Python sürümü olarak listedeki en yeni sürümü seçin (modeller scikit-learn 1.10 ile kaydedildi; `requirements.txt` aynı sürümleri kurar).
-4. **Deploy**. Kurulum birkaç dakika sürer, ardından `….streamlit.app` adresli bir link oluşur.
+4. **Deploy**. Kurulum birkaç dakika sürer, ardından `….streamlit.app` adresli bir link oluşur. Bu projenin yayındaki adresi: <https://crop-yield-ml-ut9zxsyq4dqcxekvbec3dp.streamlit.app/>
 
 Bütün model dosyaları repoda olduğu için bulut uygulaması yereldekiyle aynıdır.
 
